@@ -136,7 +136,7 @@ export const AuthPage: React.FC<Props> = ({
         <div className="privacy-banner" style={{ marginTop: 16 }}>
           <ShieldCheck size={18} style={{ flexShrink: 0, color: 'var(--primary)', marginTop: 1 }} />
           <div>
-            <strong>Text on Cloudflare · Images on your device.</strong> Only your username, encrypted password hash, script text, tags, and storyboard layout are synced to Cloudflare. Images and sketches stay strictly in your phone or PC&apos;s dedicated local media folder.
+            <strong>Private Cloud Sync.</strong> Your account, scripts, tags, storyboard layout, and auto-compressed images/sketches (under 500 KB) sync securely to your private Cloudflare account across iPhone, Android, and desktop.
           </div>
         </div>
 

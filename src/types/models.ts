@@ -93,7 +93,7 @@ export interface StoryboardPanel {
   orderIndex: number;
   shotType: ShotType;
   cameraMovement: string;
-  /** Local filename key ONLY — images are NEVER uploaded to Cloudflare! */
+  /** Synced private R2 media key (auto-compressed WebP <= 500 KB). */
   imageRef: string | null;
   description: string;
   durationSec: number;
@@ -108,7 +108,7 @@ export interface ProductionEntity {
   category: EntityCategory;
   name: string;
   notes: string;
-  /** Local filename key ONLY — photos are NEVER uploaded to Cloudflare! */
+  /** Synced private R2 media key (auto-compressed WebP <= 500 KB). */
   imageRef: string | null;
   ttsVoiceName: string | null;
 }

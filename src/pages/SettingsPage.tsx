@@ -98,7 +98,7 @@ export const SettingsPage: React.FC<Props> = ({
         </button>
         <div>
           <div className="topbar-title">Settings</div>
-          <div className="topbar-sub">Appearance · Local Media Folder · Account</div>
+          <div className="topbar-sub">Appearance · Sync &amp; Storage · Account</div>
         </div>
       </div>
 
@@ -108,14 +108,14 @@ export const SettingsPage: React.FC<Props> = ({
           <div className="card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               {user ? <Cloud size={18} color="var(--primary)" /> : <CloudOff size={18} color="var(--text-muted)" />}
-              <strong style={{ fontSize: 14 }}>Account &amp; Cloud Sync (Text Only)</strong>
+              <strong style={{ fontSize: 14 }}>Account &amp; Cloud Sync</strong>
             </div>
             {user ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 700 }}>@{user.username}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {syncStatus} · Password stored securely as PBKDF2 hash in Cloudflare D1
+                    {syncStatus} · Scripts &amp; compressed images sync securely (PBKDF2 auth)
                   </div>
                 </div>
                 <button className="btn btn-outline btn-sm" onClick={onSignOut}>
@@ -126,7 +126,7 @@ export const SettingsPage: React.FC<Props> = ({
               <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45 }}>
                 {cloudConfigured
                   ? 'You are working locally. Sign out to log in or create a unique username & password.'
-                  : 'Cloud D1 database is not connected on this host yet. Your scripts & media are saved safely on this device.'}
+                  : 'Cloud sync is not connected on this host yet. Your scripts & media are saved safely on this device.'}
                 <div style={{ marginTop: 8 }}>
                   <button className="btn btn-tonal btn-sm" onClick={onSignOut}>
                     <LogOut size={14} /> Open Sign In Screen
@@ -136,14 +136,14 @@ export const SettingsPage: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Dedicated Local Media Folder */}
+          {/* Media Cache & Optional Backup Folder */}
           <div className="card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <HardDrive size={18} color="var(--primary)" />
-              <strong style={{ fontSize: 14 }}>Dedicated Local Media Folder</strong>
+              <strong style={{ fontSize: 14 }}>Media Cache &amp; Backup Folder</strong>
             </div>
             <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              <strong>Only text data</strong> (scripts, shot metadata, canvas positions, character notes) is saved in Cloudflare. All storyboard sketches, gallery images, and cast photos stay strictly on your own phone or PC inside your dedicated <code>FLEXDraft-Media</code> folder ({mediaCount} local file{mediaCount === 1 ? '' : 's'} cached).
+              Images and sketches are automatically compressed under <strong>500 KB</strong> and synced privately to your Cloudflare account when signed in (50 MB/user). A local copy is cached on this device ({mediaCount} file{mediaCount === 1 ? '' : 's'}) for fast offline access.
             </p>
             {supportsDirectoryPicker() && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10, padding: '8px 10px', borderRadius: 10, background: 'var(--surface-var)' }}>
@@ -224,7 +224,7 @@ export const SettingsPage: React.FC<Props> = ({
               </div>
               <div style={{ color: 'var(--el-character)', fontWeight: 700, textAlign: 'center', marginTop: 6 }}>MAYA</div>
               <div style={{ color: 'var(--el-dialogue)', fontStyle: 'italic', textAlign: 'center' }}>
-                We keep the words in the cloud and the art right here.
+                Every script, sketch, and shot stays in sync everywhere.
               </div>
             </div>
           </div>

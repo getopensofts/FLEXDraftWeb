@@ -210,7 +210,7 @@ export const KitPage: React.FC<Props> = ({
     await saveLocalMediaBlob(ref, file);
     setEditing({ ...editing, imageRef: ref });
     setRefreshKey((k) => k + 1);
-    onToast('Photo saved strictly in your local device folder.');
+    onToast('Photo saved (auto-compressed & synced).');
   };
 
   const breakdownGroups = useMemo(() => {
@@ -268,7 +268,7 @@ export const KitPage: React.FC<Props> = ({
 
             {filteredEntities.length === 0 ? (
               <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
-                No {ENTITY_CATEGORIES.find((c) => c.value === categoryFilter)?.plural.toLowerCase()} yet. Tap <strong>Add</strong> to create one. Photos are stored strictly on this device.
+                No {ENTITY_CATEGORIES.find((c) => c.value === categoryFilter)?.plural.toLowerCase()} yet. Tap <strong>Add</strong> to create one. Photos auto-compress under 500 KB and sync privately.
               </div>
             ) : (
               <div className="board-grid">
@@ -398,7 +398,7 @@ export const KitPage: React.FC<Props> = ({
             <div className="privacy-banner">
               <FolderArchive size={18} style={{ flexShrink: 0, marginTop: 1 }} />
               <div>
-                <strong>Hybrid Storage:</strong> Your script &amp; project text sync safely to Cloudflare. All images, sketches, and photos remain strictly local on this device — use <strong>Media Folder ZIP</strong> below to move or back up images between phone and PC.
+                <strong>Private Cloud Sync:</strong> Your scripts and auto-compressed images/sketches (under 500 KB) sync automatically to your Cloudflare account across phone, tablet, and PC. You can still export a backup ZIP anytime below.
               </div>
             </div>
 
@@ -465,7 +465,7 @@ export const KitPage: React.FC<Props> = ({
             </div>
 
             <div className="card">
-              <strong style={{ display: 'block', marginBottom: 10, fontSize: 13 }}>LOCAL MEDIA FOLDER (IMAGES &amp; SKETCHES)</strong>
+              <strong style={{ display: 'block', marginBottom: 10, fontSize: 13 }}>MEDIA BACKUP ZIP (OPTIONAL)</strong>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
                 <button className="btn btn-tonal" onClick={async () => { await exportMediaFolderZip(); onToast('Exported FLEXDraft-Media.zip'); }}>
                   <Download size={15} /> Export Media Folder ZIP
@@ -513,16 +513,16 @@ export const KitPage: React.FC<Props> = ({
                   refreshKey={refreshKey}
                   alt={editing.name}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  fallback={<span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No local photo attached</span>}
+                  fallback={<span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No photo attached</span>}
                 />
               </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn btn-outline btn-sm" style={{ flex: 1 }} onClick={() => entityFileInputRef.current?.click()}>
-                  <ImageIcon size={14} /> Gallery (Local)
+                  <ImageIcon size={14} /> Gallery
                 </button>
                 <button className="btn btn-outline btn-sm" style={{ flex: 1 }} onClick={() => entityCamInputRef.current?.click()}>
-                  <Camera size={14} /> Camera (Local)
+                  <Camera size={14} /> Camera
                 </button>
                 <input ref={entityFileInputRef} type="file" accept="image/*" hidden onChange={(e) => { void handleEntityPhoto(e.target.files?.[0]); e.target.value = ''; }} />
                 <input ref={entityCamInputRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void handleEntityPhoto(e.target.files?.[0]); e.target.value = ''; }} />

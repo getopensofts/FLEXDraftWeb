@@ -8,14 +8,10 @@ Responsive Progressive Web App for **iPhone, Android, Tablet, and Desktop**, bui
   - Every user signs up with a unique username (3–32 chars, case-insensitive) and password (min 6 chars).
   - Passwords are hashed server-side using **PBKDF2-SHA256 (100,000 iterations)** with a unique random salt and timing-safe comparison.
   - Sessions use random SHA-256–hashed tokens stored in D1 with `HttpOnly; SameSite=Lax; Secure` cookies.
-- **Strictly Text-Only on Cloudflare D1:**
-  - Only projects, script elements, shot/panel metadata (`image_ref` filename key only), canvas node positions, cast/location notes, and tags are stored in Cloudflare.
-  - Base64 / `data:` image payloads are explicitly rejected server-side.
-- **Images & Sketches Strictly Local on Device:**
-  - All storyboard sketches, gallery images, and cast/location photos stay strictly inside the user's phone or PC:
-    - Cached locally in **IndexedDB** for instant rendering offline.
-    - On desktop browsers (Chrome/Edge), users can link a dedicated **`FLEXDraft-Media`** folder on their PC via Settings.
-    - On iPhone/Android/Desktop, users can export/import **`FLEXDraft-Media.zip`** anytime.
+- **Automatic Private Cloud Sync (Cloudflare D1 + R2):**
+  - Scripts, shot metadata, canvas node positions, cast/location notes, and tags sync to **Cloudflare D1**.
+  - Storyboard sketches, gallery images, and cast photos are **automatically compressed on-device** (WebP, max 1024px, `<= 200 KB` target, strict `500 KB` cap) and synced privately via `/api/media` to **Cloudflare R2** (`user-media/<userId>/...`) with SHA-256 deduplication, 50 MB/user quota, 8.5 GB global safety cap, and automatic orphan cleanup.
+  - Copies are cached locally on device (IndexedDB + optional desktop `FLEXDraft-Media` folder) for instant offline access.
 
 ## Features (100% Parity)
 

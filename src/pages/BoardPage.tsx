@@ -132,7 +132,7 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginBottom: 10 }}>
-        <span>{sortedPanels.length} panels · independent order (images stay local on this device)</span>
+        <span>{sortedPanels.length} panels · independent order</span>
         <span>{doneCount} done · {formatRuntime(totalSec)} · {formatRatioLabel(project.aspectRatio)}</span>
       </div>
 
@@ -338,7 +338,7 @@ const PanelEditorModal: React.FC<{
     const updated = { ...draft, imageRef: refKey };
     setDraft(updated);
     onSave(updated);
-    onToast('Sketch saved locally on this device (not uploaded to cloud)');
+    onToast('Sketch saved (auto-compressed & synced)');
   };
 
   const handleImportImage = async (file: File) => {
@@ -363,7 +363,7 @@ const PanelEditorModal: React.FC<{
       };
       img.src = url;
     }
-    onToast('Image saved locally in your device media folder');
+    onToast('Image saved (auto-compressed & synced)');
   };
 
   const updateMeta = (patch: Partial<StoryboardPanel>) => {
