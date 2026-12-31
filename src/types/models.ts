@@ -1,5 +1,12 @@
-export const DEFAULT_AUTHOR = 'Created by MOHIT BHAGAT';
-export const APP_TITLE = 'FLEXDrafts - Created by MOHIT BHAGAT';
+/**
+ * Empty placeholder used when a project has no author yet. Exports must never fall back to
+ * somebody else's name — they fall back to the signed-in user's full name or the app name.
+ */
+export const DEFAULT_AUTHOR = '';
+export const APP_TITLE = 'FLEXDrafts';
+
+/** Credit baked into builds older than this change. Treated as "no author" everywhere. */
+export const LEGACY_DEFAULT_AUTHOR = 'Created by MOHIT BHAGAT';
 
 export type ProjectFormat = 'SCREENPLAY' | 'AV_SCRIPT' | 'STAGEPLAY' | 'BEAT_SHEET';
 export type AspectRatio = 'RATIO_16_9' | 'RATIO_9_16' | 'RATIO_1_1';
@@ -64,6 +71,8 @@ export const CAMERA_MOVEMENTS = [
 export interface AuthUser {
   id: string;
   username: string;
+  /** Full name captured at account creation; prefills the Author field of new projects. */
+  fullName?: string;
   createdAt: number;
 }
 
@@ -73,6 +82,10 @@ export interface Project {
   format: ProjectFormat;
   aspectRatio: AspectRatio;
   authorName: string;
+  /** Free-text credit printed on the title page (e.g. "Drama"). */
+  genre: string;
+  /** Free-text credit printed on the title page (e.g. "Northside Films"). */
+  team: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -142,6 +155,43 @@ export const formatRatioLabel = (ar: AspectRatio): string =>
 
 export const formatProjectLabel = (f: ProjectFormat): string =>
   PROJECT_FORMATS.find((p) => p.value === f)?.label ?? 'Screenplay';
+
+/** True when a stored author credit is the legacy hard-coded developer name. */
+export const isLegacyAuthor = (name: string | null | undefined): boolean =>
+  (name ?? '').trim() === LEGACY_DEFAULT_AUTHOR;
+
+/**
+ * Author credit printed on exports. Never leaks the legacy hard-coded name — returns an
+ * empty string when no real author is known so callers can fall back to the app name.
+ */
+export const exportAuthor = (p: Pick<Project, 'authorName'>): string => {
+  const name = (p.authorName ?? '').trim();
+  return !name || name === LEGACY_DEFAULT_AUTHOR ? '' : name;
+};
+
+/** "FLEXDrafts · <author>", or plain "FLEXDrafts" when no author is known. */
+export const exportCredit = (p: Pick<Project, 'authorName'>): string => {
+  const name = exportAuthor(p);
+  return name ? `FLEXDrafts · ${name}` : 'FLEXDrafts';
+};
+
+/**
+ * Cleans a project loaded from cache, cloud sync or an old backup: fills the optional credits
+ * and swaps the stale hard-coded developer name for `owner` (the signed-in user's full name).
+ */
+export const normalizeProject = (raw: Partial<Project>, owner = ''): Project => ({
+  id: raw.id ?? crypto.randomUUID(),
+  title: raw.title ?? 'Untitled Project',
+  format: raw.format ?? 'SCREENPLAY',
+  aspectRatio: raw.aspectRatio ?? 'RATIO_16_9',
+  authorName: isLegacyAuthor(raw.authorName)
+    ? owner.trim()
+    : (raw.authorName ?? '').trim(),
+  genre: (raw.genre ?? '').trim(),
+  team: (raw.team ?? '').trim(),
+  createdAt: raw.createdAt ?? Date.now(),
+  updatedAt: raw.updatedAt ?? Date.now(),
+});
 
 export const shotTypeLabel = (s: ShotType): string =>
   SHOT_TYPES.find((x) => x.value === s)?.label ?? 'Medium';

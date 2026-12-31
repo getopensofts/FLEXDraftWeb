@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
   password_salt TEXT NOT NULL,
+  full_name TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
 
@@ -22,7 +23,10 @@ CREATE TABLE IF NOT EXISTS projects (
   title TEXT NOT NULL,
   format TEXT NOT NULL DEFAULT 'SCREENPLAY',
   aspect_ratio TEXT NOT NULL DEFAULT 'RATIO_16_9',
-  author_name TEXT NOT NULL DEFAULT 'Created by MOHIT BHAGAT',
+  author_name TEXT NOT NULL DEFAULT '',
+  -- Free-text credits asked for alongside the project name (Genre, Team / Production)
+  genre TEXT NOT NULL DEFAULT '',
+  team TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

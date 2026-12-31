@@ -25,12 +25,13 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
 
   const row = await env.DB
     .prepare(
-      'SELECT id, username, password_hash, password_salt, created_at FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1'
+      'SELECT id, username, full_name, password_hash, password_salt, created_at FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1'
     )
     .bind(username)
     .first<{
       id: string;
       username: string;
+      full_name: string | null;
       password_hash: string;
       password_salt: string;
       created_at: number;
@@ -47,7 +48,15 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
 
   const token = await createSession(env.DB, row.id);
   return jsonResponse(
-    { user: { id: row.id, username: row.username, createdAt: row.created_at }, token },
+    {
+      user: {
+        id: row.id,
+        username: row.username,
+        fullName: (row.full_name ?? '').trim(),
+        createdAt: row.created_at,
+      },
+      token,
+    },
     200,
     { 'Set-Cookie': sessionCookieHeader(token, request.url) }
   );

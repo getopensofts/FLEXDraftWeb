@@ -15,7 +15,6 @@ import {
   AppSettings,
   AspectRatio,
   AuthUser,
-  DEFAULT_AUTHOR,
   EntityCategory,
   ProductionEntity,
   Project,
@@ -26,6 +25,7 @@ import {
   WorkspaceTab,
   formatProjectLabel,
   formatRatioLabel,
+  normalizeProject,
 } from './types/models';
 import { applyThemeCssVars } from './lib/theme';
 import {
@@ -62,6 +62,15 @@ const NAV_TABS: Array<{ key: WorkspaceTab; label: string; icon: React.ReactNode 
 ];
 
 export const App: React.FC = () => {
+  /** Fills optional credits and swaps any stale hard-coded author for this user's full name. */
+  const withCredits = useCallback(
+    (snap: WorkspaceSnapshot, owner: string): WorkspaceSnapshot => ({
+      ...snap,
+      projects: (snap.projects ?? []).map((p) => normalizeProject(p, owner)),
+    }),
+    []
+  );
+
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [booting, setBooting] = useState(true);
   const [cloudConfigured, setCloudConfigured] = useState(false);
@@ -111,17 +120,20 @@ export const App: React.FC = () => {
           if (me) {
             setUser(me);
             const cached = loadCachedWorkspace(me.id);
-            setWorkspace(cached);
+            setWorkspace(withCredits(cached, me.fullName ?? ''));
             try {
               const cloud = await apiFetchWorkspace();
               if (!active) return;
-              const snap: WorkspaceSnapshot = {
-                projects: cloud.projects ?? [],
-                elements: cloud.elements ?? [],
-                panels: cloud.panels ?? [],
-                entities: cloud.entities ?? [],
-                tags: cloud.tags ?? [],
-              };
+              const snap: WorkspaceSnapshot = withCredits(
+                {
+                  projects: cloud.projects ?? [],
+                  elements: cloud.elements ?? [],
+                  panels: cloud.panels ?? [],
+                  entities: cloud.entities ?? [],
+                  tags: cloud.tags ?? [],
+                },
+                me.fullName ?? ''
+              );
               setWorkspace(snap);
               saveCachedWorkspace(me.id, snap);
               setSyncStatus('Synced with Cloudflare');
@@ -170,16 +182,19 @@ export const App: React.FC = () => {
     setShowSettings(false);
     setActiveProjectId(null);
     const cached = loadCachedWorkspace(authedUser.id);
-    setWorkspace(cached);
+    setWorkspace(withCredits(cached, authedUser.fullName ?? ''));
     try {
       const cloud = await apiFetchWorkspace();
-      const snap: WorkspaceSnapshot = {
-        projects: cloud.projects ?? [],
-        elements: cloud.elements ?? [],
-        panels: cloud.panels ?? [],
-        entities: cloud.entities ?? [],
-        tags: cloud.tags ?? [],
-      };
+      const snap: WorkspaceSnapshot = withCredits(
+        {
+          projects: cloud.projects ?? [],
+          elements: cloud.elements ?? [],
+          panels: cloud.panels ?? [],
+          entities: cloud.entities ?? [],
+          tags: cloud.tags ?? [],
+        },
+        authedUser.fullName ?? ''
+      );
       setWorkspace(snap);
       saveCachedWorkspace(authedUser.id, snap);
       setSyncStatus('Synced with Cloudflare');
@@ -193,7 +208,7 @@ export const App: React.FC = () => {
     setOfflineAccepted(true);
     setUser(null);
     const local = loadCachedWorkspace('local');
-    setWorkspace(local);
+    setWorkspace(withCredits(local, ''));
     setSyncStatus('Saved on this device');
   };
 
@@ -207,14 +222,23 @@ export const App: React.FC = () => {
     showToast('Signed out');
   };
 
-  const handleCreateProject = (title: string, format: ProjectFormat, aspectRatio: AspectRatio) => {
+  const handleCreateProject = (
+    title: string,
+    format: ProjectFormat,
+    aspectRatio: AspectRatio,
+    authorName: string,
+    genre: string,
+    team: string
+  ) => {
     const now = Date.now();
     const project: Project = {
       id: crypto.randomUUID(),
       title,
       format,
       aspectRatio,
-      authorName: DEFAULT_AUTHOR,
+      authorName: authorName.trim(),
+      genre: genre.trim(),
+      team: team.trim(),
       createdAt: now,
       updatedAt: now,
     };
@@ -353,31 +377,32 @@ export const App: React.FC = () => {
   };
 
   const handleRestoreWorkspace = (restored: WorkspaceSnapshot) => {
+    const cleaned = withCredits(restored, user?.fullName ?? '');
     const mergedProjects = new Map(workspace.projects.map((p) => [p.id, p]));
-    restored.projects.forEach((p) => mergedProjects.set(p.id, p));
-    const importedIds = new Set(restored.projects.map((p) => p.id));
+    cleaned.projects.forEach((p) => mergedProjects.set(p.id, p));
+    const importedIds = new Set(cleaned.projects.map((p) => p.id));
     const next: WorkspaceSnapshot = {
       projects: Array.from(mergedProjects.values()),
       elements: [
         ...workspace.elements.filter((e) => !importedIds.has(e.projectId)),
-        ...restored.elements,
+        ...cleaned.elements,
       ],
       panels: [
         ...workspace.panels.filter((p) => !importedIds.has(p.projectId)),
-        ...restored.panels,
+        ...cleaned.panels,
       ],
       entities: [
         ...workspace.entities.filter((e) => !importedIds.has(e.projectId)),
-        ...restored.entities,
+        ...cleaned.entities,
       ],
       tags: [
         ...workspace.tags.filter((t) => !importedIds.has(t.projectId)),
-        ...restored.tags,
+        ...cleaned.tags,
       ],
     };
     setWorkspace(next);
     saveCachedWorkspace(cacheKey, next);
-    restored.projects.forEach((p) => {
+    cleaned.projects.forEach((p) => {
       if (user && cloudConfigured) void apiSyncProject(p.id, next);
     });
   };
@@ -439,6 +464,7 @@ export const App: React.FC = () => {
           snapshot={workspace}
           onChangeSettings={setSettings}
           onRestoreWorkspace={handleRestoreWorkspace}
+          onUserUpdated={setUser}
           onSignOut={handleSignOut}
           onBack={() => setShowSettings(false)}
           onToast={showToast}
@@ -455,6 +481,7 @@ export const App: React.FC = () => {
           projects={workspace.projects}
           user={user}
           syncStatus={syncStatus}
+          defaultAuthor={user?.fullName ?? ''}
           onOpenProject={(id) => { setActiveProjectId(id); setActiveTab('WRITE'); }}
           onCreateProject={handleCreateProject}
           onDeleteProject={handleDeleteProject}

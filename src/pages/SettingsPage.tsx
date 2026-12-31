@@ -16,9 +16,9 @@ import {
   AppSettings,
   AppTheme,
   AuthUser,
-  DEFAULT_AUTHOR,
   WorkspaceSnapshot,
 } from '../types/models';
+import { apiUpdateFullName } from '../storage/api';
 import {
   getConnectedFolderName,
   listAllLocalMedia,
@@ -40,6 +40,7 @@ interface Props {
   snapshot: WorkspaceSnapshot;
   onChangeSettings: (next: AppSettings) => void;
   onRestoreWorkspace: (next: WorkspaceSnapshot) => void;
+  onUserUpdated: (next: AuthUser) => void;
   onSignOut: () => void;
   onBack: () => void;
   onToast: (msg: string) => void;
@@ -53,14 +54,35 @@ export const SettingsPage: React.FC<Props> = ({
   snapshot,
   onChangeSettings,
   onRestoreWorkspace,
+  onUserUpdated,
   onSignOut,
   onBack,
   onToast,
 }) => {
   const [folderName, setFolderName] = useState<string | null>(null);
   const [mediaCount, setMediaCount] = useState(0);
+  const [fullName, setFullName] = useState(user?.fullName ?? '');
+  const [savingName, setSavingName] = useState(false);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const mediaZipInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setFullName(user?.fullName ?? '');
+  }, [user?.fullName]);
+
+  const saveFullName = async () => {
+    if (!user || savingName) return;
+    setSavingName(true);
+    try {
+      const updated = await apiUpdateFullName(fullName);
+      onUserUpdated(updated);
+      onToast('Full name saved — it will appear on your exports.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not save your full name.');
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   const refreshMediaStats = async () => {
     setFolderName(await getConnectedFolderName());
@@ -111,17 +133,40 @@ export const SettingsPage: React.FC<Props> = ({
               <strong style={{ fontSize: 14 }}>Account &amp; Cloud Sync</strong>
             </div>
             {user ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 700 }}>@{user.username}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {syncStatus} · Scripts &amp; compressed images sync securely (PBKDF2 auth)
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>@{user.username}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {syncStatus} · Scripts &amp; compressed images sync securely (PBKDF2 auth)
+                    </div>
                   </div>
+                  <button className="btn btn-outline btn-sm" onClick={onSignOut}>
+                    <LogOut size={14} /> Sign Out
+                  </button>
                 </div>
-                <button className="btn btn-outline btn-sm" onClick={onSignOut}>
-                  <LogOut size={14} /> Sign Out
-                </button>
-              </div>
+                <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 200 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
+                      FULL NAME (PRINTED ON YOUR EXPORTS)
+                    </label>
+                    <input
+                      className="input"
+                      placeholder="e.g. Alex Rivera"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      autoComplete="name"
+                    />
+                  </div>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={saveFullName}
+                    disabled={savingName || fullName.trim() === (user.fullName ?? '').trim()}
+                  >
+                    {savingName ? 'Saving…' : 'Save Full Name'}
+                  </button>
+                </div>
+              </>
             ) : (
               <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45 }}>
                 {cloudConfigured
@@ -267,7 +312,7 @@ export const SettingsPage: React.FC<Props> = ({
             <div>
               <div style={{ fontWeight: 700, fontSize: 14 }}>FLEXDrafts Web PWA</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                {DEFAULT_AUTHOR} · Responsive for iPhone, Android &amp; Desktop
+                Screenplay · Storyboard · Kit · Responsive for iPhone, Android &amp; Desktop
               </div>
             </div>
             <Info size={16} color="var(--text-muted)" style={{ marginLeft: 'auto' }} />

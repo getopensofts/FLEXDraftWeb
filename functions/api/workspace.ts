@@ -11,7 +11,7 @@ export const onRequestGet = async ({ request, env }: { request: Request; env: En
 
   const [projectsRes, elementsRes, panelsRes, entitiesRes, tagsRes] = await Promise.all([
     env.DB
-      .prepare('SELECT id, title, format, aspect_ratio, author_name, created_at, updated_at FROM projects WHERE user_id = ? ORDER BY updated_at DESC')
+      .prepare('SELECT id, title, format, aspect_ratio, author_name, genre, team, created_at, updated_at FROM projects WHERE user_id = ? ORDER BY updated_at DESC')
       .bind(user.id)
       .all<Record<string, unknown>>(),
     env.DB
@@ -39,7 +39,9 @@ export const onRequestGet = async ({ request, env }: { request: Request; env: En
       title: p.title,
       format: p.format,
       aspectRatio: p.aspect_ratio,
-      authorName: p.author_name,
+      authorName: p.author_name ?? '',
+      genre: p.genre ?? '',
+      team: p.team ?? '',
       createdAt: p.created_at,
       updatedAt: p.updated_at,
     })),

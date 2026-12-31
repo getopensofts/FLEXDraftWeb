@@ -12,7 +12,7 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   if (!env.DB) {
     return jsonResponse({ error: 'Cloud database not configured yet.' }, 503);
   }
-  let body: { username?: string; password?: string };
+  let body: { username?: string; password?: string; fullName?: string };
   try {
     body = await request.json();
   } catch {
@@ -21,6 +21,7 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
 
   const username = (body.username ?? '').trim();
   const password = body.password ?? '';
+  const fullName = (body.fullName ?? '').trim().slice(0, 80);
 
   if (!USERNAME_RE.test(username)) {
     return jsonResponse(
@@ -46,13 +47,13 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   const { hash, salt } = await hashPassword(password);
 
   await env.DB
-    .prepare('INSERT INTO users (id, username, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(userId, username, hash, salt, now)
+    .prepare('INSERT INTO users (id, username, password_hash, password_salt, full_name, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(userId, username, hash, salt, fullName, now)
     .run();
 
   const token = await createSession(env.DB, userId);
   return jsonResponse(
-    { user: { id: userId, username, createdAt: now }, token },
+    { user: { id: userId, username, fullName, createdAt: now }, token },
     201,
     { 'Set-Cookie': sessionCookieHeader(token, request.url) }
   );

@@ -7,6 +7,8 @@ interface SyncPayload {
     format: string;
     aspectRatio: string;
     authorName?: string;
+    genre?: string;
+    team?: string;
     createdAt: number;
     updatedAt: number;
   };
@@ -82,13 +84,15 @@ export const onRequestPut = async ({
   const stmts: D1PreparedStatement[] = [
     env.DB
       .prepare(
-        `INSERT INTO projects (id, user_id, title, format, aspect_ratio, author_name, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO projects (id, user_id, title, format, aspect_ratio, author_name, genre, team, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            title = excluded.title,
            format = excluded.format,
            aspect_ratio = excluded.aspect_ratio,
            author_name = excluded.author_name,
+           genre = excluded.genre,
+           team = excluded.team,
            updated_at = excluded.updated_at`
       )
       .bind(
@@ -97,7 +101,9 @@ export const onRequestPut = async ({
         String(body.project.title || 'Untitled').slice(0, 120),
         String(body.project.format || 'SCREENPLAY'),
         String(body.project.aspectRatio || 'RATIO_16_9'),
-        String(body.project.authorName || 'Created by MOHIT BHAGAT').slice(0, 120),
+        String(body.project.authorName || '').trim().slice(0, 120),
+        String(body.project.genre || '').trim().slice(0, 80),
+        String(body.project.team || '').trim().slice(0, 120),
         Number(body.project.createdAt) || Date.now(),
         Number(body.project.updatedAt) || Date.now()
       ),

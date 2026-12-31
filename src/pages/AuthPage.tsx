@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { HardDrive, Lock, ShieldCheck, User } from 'lucide-react';
-import { AuthUser, DEFAULT_AUTHOR } from '../types/models';
+import { AuthUser } from '../types/models';
 import { apiLogin, apiRegister } from '../storage/api';
 
 interface Props {
@@ -15,6 +15,7 @@ export const AuthPage: React.FC<Props> = ({
   onContinueOffline,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,6 +25,11 @@ export const AuthPage: React.FC<Props> = ({
     e.preventDefault();
     setError(null);
     const cleanUser = username.trim();
+    const cleanName = fullName.trim();
+    if (mode === 'register' && !cleanName) {
+      setError('Please enter your full name — it is printed on your exports.');
+      return;
+    }
     if (cleanUser.length < 3) {
       setError('Username must be at least 3 characters.');
       return;
@@ -35,7 +41,7 @@ export const AuthPage: React.FC<Props> = ({
     setBusy(true);
     try {
       const user = mode === 'register'
-        ? await apiRegister(cleanUser, password)
+        ? await apiRegister(cleanUser, password, cleanName)
         : await apiLogin(cleanUser, password);
       onAuthenticated(user);
     } catch (err) {
@@ -55,7 +61,7 @@ export const AuthPage: React.FC<Props> = ({
             style={{ width: 72, height: 72, borderRadius: 18, boxShadow: '0 4px 14px rgba(0,0,0,0.08)' }}
           />
           <h1 style={{ margin: '12px 0 2px', fontSize: 22, fontWeight: 800 }}>FLEXDrafts Web</h1>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{DEFAULT_AUTHOR}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Screenplay · Storyboard · Kit</div>
         </div>
 
         {cloudConfigured ? (
@@ -80,6 +86,24 @@ export const AuthPage: React.FC<Props> = ({
             </div>
 
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {mode === 'register' && (
+                <label style={{ fontSize: 12, fontWeight: 600 }}>
+                  Full Name (printed on your exports)
+                  <div style={{ position: 'relative', marginTop: 4 }}>
+                    <User size={16} style={{ position: 'absolute', left: 11, top: 12, color: 'var(--text-muted)' }} />
+                    <input
+                      className="input"
+                      style={{ paddingLeft: 34 }}
+                      placeholder="e.g. Alex Rivera"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      autoComplete="name"
+                      required
+                    />
+                  </div>
+                </label>
+              )}
+
               <label style={{ fontSize: 12, fontWeight: 600 }}>
                 Unique Username
                 <div style={{ position: 'relative', marginTop: 4 }}>

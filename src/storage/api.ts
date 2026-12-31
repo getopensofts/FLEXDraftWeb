@@ -77,15 +77,32 @@ export async function apiMe(): Promise<AuthUser | null> {
   return data.user ?? null;
 }
 
-export async function apiRegister(username: string, password: string): Promise<AuthUser> {
+export async function apiRegister(
+  username: string,
+  password: string,
+  fullName: string
+): Promise<AuthUser> {
   const res = await fetch('/api/auth/register', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, fullName: fullName.trim() }),
   });
   const data = (await res.json()) as { user?: AuthUser; error?: string };
   if (!res.ok || !data.user) throw new Error(data.error || 'Could not create account.');
+  return data.user;
+}
+
+/** Persists the account owner's full name so new projects and exports are credited to them. */
+export async function apiUpdateFullName(fullName: string): Promise<AuthUser> {
+  const res = await fetch('/api/auth/profile', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fullName: fullName.trim() }),
+  });
+  const data = (await res.json()) as { user?: AuthUser; error?: string };
+  if (!res.ok || !data.user) throw new Error(data.error || 'Could not save your full name.');
   return data.user;
 }
 

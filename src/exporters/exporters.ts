@@ -1,7 +1,6 @@
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import {
-  DEFAULT_AUTHOR,
   ElementType,
   ProductionEntity,
   Project,
@@ -9,6 +8,8 @@ import {
   ScriptTag,
   StoryboardPanel,
   WorkspaceSnapshot,
+  exportAuthor,
+  exportCredit,
   formatProjectLabel,
   formatRatioLabel,
   shotTypeLabel,
@@ -78,12 +79,15 @@ export function exportScreenplayPdf(
   doc.setFont('courier', 'normal');
   doc.setFontSize(12);
   doc.setTextColor(...hexToRgb(colors.ACTION));
-  doc.text(DEFAULT_AUTHOR, pageW / 2, 330, { align: 'center' });
+  const author = exportAuthor(project);
+  if (author) doc.text(author, pageW / 2, 330, { align: 'center' });
 
   doc.setTextColor(...hexToRgb(colors.PARENTHETICAL));
   doc.setFontSize(10.5);
   doc.text(`${formatProjectLabel(project.format)} | ${formatRatioLabel(project.aspectRatio)}`, pageW / 2, pageH - 140, { align: 'center' });
-  doc.text(`FLEXDrafts | ${formatTimestamp(Date.now())}`, pageW / 2, pageH - 122, { align: 'center' });
+  const credits = [project.genre?.trim(), project.team?.trim()].filter(Boolean).join(' · ');
+  if (credits) doc.text(credits, pageW / 2, pageH - 122, { align: 'center' });
+  doc.text(`FLEXDrafts | ${formatTimestamp(Date.now())}`, pageW / 2, pageH - (credits ? 104 : 122), { align: 'center' });
 
   // Script pages
   let scriptPage = 1;
@@ -226,7 +230,7 @@ export async function exportStoryboardPdf(
     doc.setFont('courier', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(90, 95, 100);
-    doc.text(`STORYBOARD · ${formatRatioLabel(project.aspectRatio)} · ${DEFAULT_AUTHOR}`, margin, margin + 30);
+    doc.text(`STORYBOARD · ${formatRatioLabel(project.aspectRatio)} · ${exportAuthor(project) || 'FLEXDrafts'}`, margin, margin + 30);
     doc.text(`Page ${p + 1} of ${totalPages}`, pageW - margin, margin + 30, { align: 'right' });
 
     for (let slot = 0; slot < perPage; slot++) {
@@ -292,7 +296,7 @@ export function exportStatsPdf(
     }
   };
   push(project.title.toUpperCase(), true, 16, [45, 122, 79]);
-  push(`STATISTICS · ${section.toUpperCase()} · ${DEFAULT_AUTHOR}`, false, 9.5, [100, 110, 105]);
+  push(`STATISTICS · ${section.toUpperCase()} · ${exportAuthor(project) || 'FLEXDrafts'}`, false, 9.5, [100, 110, 105]);
   y += 10;
   push(`Characters: ${stats.characterCount} | Locations: ${stats.scriptLocationCount} | Scenes: ${stats.sceneCount} | Shots: ${stats.shotCount}`);
   push(`Dialogue lines: ${stats.dialogueCount} | Words: ${stats.totalWordCount} | Pages: ${stats.pageCount} | Est. runtime: ${formatRuntime(stats.estimatedRuntimeSeconds)}`);
@@ -317,7 +321,12 @@ export function exportShotsPdf(project: Project, elements: ScriptElement[]) {
   doc.setFontSize(16);
   doc.setTextColor(14, 126, 140);
   doc.text(`${project.title.toUpperCase()} — SHOT LIST`, 50, y);
-  y += 28;
+  y += 20;
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(100, 110, 105);
+  doc.text(exportCredit(project), 50, y);
+  y += 16;
   doc.setFontSize(10);
   stats.shots.forEach((s) => {
     if (y > 780) { doc.addPage(); y = 50; }
@@ -334,6 +343,13 @@ export function exportShotsPdf(project: Project, elements: ScriptElement[]) {
 }
 
 export function exportTxt(project: Project, elements: ScriptElement[]) {
+  const header: string[] = [project.title.toUpperCase()];
+  const author = exportAuthor(project);
+  if (author) header.push(author);
+  for (const credit of [project.genre?.trim(), project.team?.trim()]) {
+    if (credit) header.push(credit);
+  }
+  header.push('Exported from FLEXDrafts', '', '='.repeat(62), '');
   const lines = [...elements]
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .map((e) => {
@@ -343,7 +359,7 @@ export function exportTxt(project: Project, elements: ScriptElement[]) {
       if (e.type === 'SCENE_HEADING') return `\n${e.content.toUpperCase()}`;
       return e.content;
     });
-  downloadBlob(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }), `${safeFileBase(project.title)}.txt`);
+  downloadBlob(new Blob([[...header, ...lines].join('\n')], { type: 'text/plain;charset=utf-8' }), `${safeFileBase(project.title)}.txt`);
 }
 
 export function exportFdx(project: Project, elements: ScriptElement[]) {
@@ -361,7 +377,15 @@ export function exportFdx(project: Project, elements: ScriptElement[]) {
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .map((e) => `    <Paragraph Type="${typeMap[e.type]}"><Text>${esc(e.content)}</Text></Paragraph>`)
     .join('\n');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<FinalDraft DocumentType="Script" Template="No" Version="1">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>`;
+  const titlePage = [
+    '  <TitlePage>',
+    '    <Content>',
+    `      <Paragraph Type="Title"><Text>${esc(project.title)}</Text></Paragraph>`,
+    `      <Paragraph Type="Author"><Text>${esc(exportAuthor(project) || 'FLEXDrafts')}</Text></Paragraph>`,
+    '    </Content>',
+    '  </TitlePage>',
+  ].join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<FinalDraft DocumentType="Script" Template="No" Version="1">\n  <Content>\n${body}\n  </Content>\n${titlePage}\n</FinalDraft>`;
   downloadBlob(new Blob([xml], { type: 'application/xml;charset=utf-8' }), `${safeFileBase(project.title)}.fdx`);
 }
 
@@ -377,7 +401,11 @@ export function parseFdx(xmlText: string, projectId: string): ScriptElement[] {
     Transition: 'TRANSITION',
     Shot: 'SHOT',
   };
-  const nodes = Array.from(doc.querySelectorAll('Paragraph'));
+  const nodes = Array.from(doc.querySelectorAll('Paragraph')).filter((p) => {
+    // TitlePage metadata (Title / Author) is not script content.
+    const t = p.getAttribute('Type') || '';
+    return t !== 'Title' && t !== 'Author';
+  });
   let sceneNum = 0;
   return nodes.map((p, idx) => {
     const type = reverseMap[p.getAttribute('Type') || 'Action'] ?? 'ACTION';

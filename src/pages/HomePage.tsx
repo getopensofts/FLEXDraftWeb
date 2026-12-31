@@ -14,7 +14,6 @@ import {
   ASPECT_RATIOS,
   AspectRatio,
   AuthUser,
-  DEFAULT_AUTHOR,
   PROJECT_FORMATS,
   Project,
   ProjectFormat,
@@ -27,8 +26,17 @@ interface Props {
   projects: Project[];
   user: AuthUser | null;
   syncStatus: string;
+  /** Signed-in user's full name — prefills the Author field of the New Project form. */
+  defaultAuthor: string;
   onOpenProject: (id: string) => void;
-  onCreateProject: (title: string, format: ProjectFormat, aspectRatio: AspectRatio) => void;
+  onCreateProject: (
+    title: string,
+    format: ProjectFormat,
+    aspectRatio: AspectRatio,
+    authorName: string,
+    genre: string,
+    team: string
+  ) => void;
   onDeleteProject: (id: string) => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
@@ -38,6 +46,7 @@ export const HomePage: React.FC<Props> = ({
   projects,
   user,
   syncStatus,
+  defaultAuthor,
   onOpenProject,
   onCreateProject,
   onDeleteProject,
@@ -49,6 +58,9 @@ export const HomePage: React.FC<Props> = ({
   const [title, setTitle] = useState('');
   const [format, setFormat] = useState<ProjectFormat>('SCREENPLAY');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('RATIO_16_9');
+  const [author, setAuthor] = useState(defaultAuthor);
+  const [genre, setGenre] = useState('');
+  const [team, setTeam] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<Project | null>(null);
 
   const filtered = useMemo(() => {
@@ -62,8 +74,11 @@ export const HomePage: React.FC<Props> = ({
     e.preventDefault();
     const clean = title.trim();
     if (!clean) return;
-    onCreateProject(clean, format, aspectRatio);
+    onCreateProject(clean, format, aspectRatio, author, genre, team);
     setTitle('');
+    setAuthor(defaultAuthor);
+    setGenre('');
+    setTeam('');
     setCreating(false);
   };
 
@@ -74,7 +89,7 @@ export const HomePage: React.FC<Props> = ({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="topbar-title">FLEXDrafts</div>
           <div className="topbar-sub">
-            {user ? `@${user.username} · ${syncStatus}` : DEFAULT_AUTHOR}
+            {user ? `@${user.username} · ${syncStatus}` : 'Screenplay · Storyboard · Kit'}
           </div>
         </div>
         <button className="icon-btn" onClick={onOpenSettings} title="Settings">
@@ -184,6 +199,35 @@ export const HomePage: React.FC<Props> = ({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
+              </div>
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>AUTHOR</label>
+                <input
+                  className="input"
+                  placeholder="Who is credited as the writer?"
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>GENRE</label>
+                  <input
+                    className="input"
+                    placeholder="e.g. Drama"
+                    value={genre}
+                    onChange={(e) => setGenre(e.target.value)}
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>TEAM</label>
+                  <input
+                    className="input"
+                    placeholder="e.g. Northside Films"
+                    value={team}
+                    onChange={(e) => setTeam(e.target.value)}
+                  />
+                </div>
               </div>
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>FORMAT</label>

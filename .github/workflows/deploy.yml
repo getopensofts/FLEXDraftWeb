@@ -167,6 +167,50 @@ jobs:
           else:
               print("[OK] Applied schema.sql to flexdraft-db")
 
+          # 2b. Additive migrations for databases created before these columns existed.
+          #     CREATE TABLE IF NOT EXISTS never alters an existing table, so the credits
+          #     (users.full_name, projects.genre/team) have to be added here instead.
+          def d1_results(res):
+              """D1 returns `result` as a list of statement results (or a single object)."""
+              r = res.get("result")
+              if isinstance(r, list) and r and isinstance(r[0], dict):
+                  return r[0].get("results") or []
+              if isinstance(r, dict):
+                  return r.get("results") or []
+              return []
+
+          def d1_run(sql, label):
+              st, res = cf_api("POST", f"/d1/database/{db_id}/query", {"sql": sql})
+              if st != 200 or not res.get("success", False):
+                  print(f"::warning::{label} (HTTP {st}): {res}")
+                  return None
+              return res
+
+          def d1_columns(table):
+              res = d1_run(f"PRAGMA table_info({table})", f"Could not read columns of {table}")
+              if res is None:
+                  return None
+              return {str(row.get("name", "")).lower() for row in d1_results(res)}
+
+          for table, wanted in (
+              ("users", {"full_name": "TEXT NOT NULL DEFAULT ''"}),
+              ("projects", {"genre": "TEXT NOT NULL DEFAULT ''", "team": "TEXT NOT NULL DEFAULT ''"}),
+          ):
+              have = d1_columns(table)
+              if not have:
+                  continue
+              for col, decl in wanted.items():
+                  if col in have:
+                      continue
+                  if d1_run(f"ALTER TABLE {table} ADD COLUMN {col} {decl}", f"Could not add {table}.{col}"):
+                      print(f"[OK] Added {table}.{col} to flexdraft-db")
+
+          # 2c. Retire the legacy hard-coded export credit so no one else's name is printed.
+          d1_run(
+              "UPDATE projects SET author_name = '' WHERE author_name = 'Created by MOHIT BHAGAT'",
+              "Could not clear legacy author credit",
+          )
+
           # 3. Find or create Cloudflare Pages project
           st, proj = cf_api("GET", f"/pages/projects/{pages_project}")
           if st == 404:

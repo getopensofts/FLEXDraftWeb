@@ -30,6 +30,8 @@ export interface Env {
 export interface AuthUser {
   id: string;
   username: string;
+  /** Full name captured when the account is created; used as the default project author. */
+  fullName: string;
   createdAt: number;
 }
 
@@ -156,15 +158,20 @@ export async function getAuthUser(request: Request, db: D1Database): Promise<Aut
   const now = Date.now();
   const row = await db
     .prepare(
-      `SELECT u.id, u.username, u.created_at
+      `SELECT u.id, u.username, u.full_name, u.created_at
        FROM sessions s
        INNER JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ?`
     )
     .bind(tokenHash, now)
-    .first<{ id: string; username: string; created_at: number }>();
+    .first<{ id: string; username: string; full_name: string | null; created_at: number }>();
   if (!row) return null;
-  return { id: row.id, username: row.username, createdAt: row.created_at };
+  return {
+    id: row.id,
+    username: row.username,
+    fullName: (row.full_name ?? '').trim(),
+    createdAt: row.created_at,
+  };
 }
 
 /** Rejects any accidental data URL / base64 blob so only text metadata ever enters Cloudflare D1. */
