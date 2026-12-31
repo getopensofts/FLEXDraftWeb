@@ -10,8 +10,21 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
 }
 
+export interface R2ObjectBodyLike {
+  body: ReadableStream | null;
+  size: number;
+  httpMetadata?: { contentType?: string };
+}
+
+export interface R2BucketLike {
+  get(key: string): Promise<R2ObjectBodyLike | null>;
+  put(key: string, value: ArrayBuffer | Uint8Array | ReadableStream, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
 export interface Env {
   DB?: D1Database;
+  MEDIA_BUCKET?: R2BucketLike;
 }
 
 export interface AuthUser {

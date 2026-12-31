@@ -41,6 +41,7 @@ import {
   saveCachedWorkspace,
   saveSettings,
 } from './storage/api';
+import { setCloudMediaSyncEnabled } from './storage/localMedia';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -90,6 +91,11 @@ export const App: React.FC = () => {
     applyThemeCssVars(settings.theme);
     saveSettings(settings);
   }, [settings]);
+
+  // Toggle silent private R2 media sync automatically when signed in
+  useEffect(() => {
+    setCloudMediaSyncEnabled(Boolean(user && cloudConfigured));
+  }, [user, cloudConfigured]);
 
   // Initial boot: probe Cloudflare Functions health & active session
   useEffect(() => {

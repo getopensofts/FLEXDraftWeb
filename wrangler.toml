@@ -6,3 +6,7 @@ pages_build_output_dir = "dist"
 binding = "DB"
 database_name = "flexdraft-db"
 database_id = "766d11b7-e0c9-41da-ae6d-cc4249d3e972"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "getopensofts"

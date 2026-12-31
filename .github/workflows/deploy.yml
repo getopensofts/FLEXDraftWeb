@@ -188,22 +188,23 @@ jobs:
           else:
               print(f"[OK] Found existing Pages project {pages_project}")
 
-          # 4. Ensure D1 binding 'DB' is attached for production and preview
+          # 4. Ensure D1 binding 'DB' and R2 binding 'MEDIA_BUCKET' are attached for production and preview
           d1_binding = {"DB": {"id": db_id}}
+          r2_binding = {"MEDIA_BUCKET": {"name": "getopensofts"}}
           st, patch_res = cf_api(
               "PATCH",
               f"/pages/projects/{pages_project}",
               {
                   "deployment_configs": {
-                      "production": {"d1_databases": d1_binding},
-                      "preview": {"d1_databases": d1_binding},
+                      "production": {"d1_databases": d1_binding, "r2_buckets": r2_binding},
+                      "preview": {"d1_databases": d1_binding, "r2_buckets": r2_binding},
                   }
               },
           )
           if st != 200:
-              print(f"::warning::Could not bind D1 database DB to Pages project (HTTP {st}): {patch_res}")
+              print(f"::warning::Could not bind DB/MEDIA_BUCKET to Pages project (HTTP {st}): {patch_res}")
           else:
-              print(f"[OK] Bound D1 database {db_name} as 'DB' on {pages_project}.pages.dev")
+              print(f"[OK] Bound D1 '{db_name}' as DB and R2 'getopensofts' as MEDIA_BUCKET on {pages_project}.pages.dev")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"db_id={db_id}\n")

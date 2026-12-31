@@ -175,6 +175,44 @@ export const onRequestPut = async ({
   }
 
   await env.DB.batch(stmts);
+
+  // Automatic orphan cleanup: delete any media_objects for this project no longer referenced by panels or entities
+  const activeRefs = new Set<string>();
+  for (const p of body.panels ?? []) {
+    const r = sanitizeImageRef(p.imageRef);
+    if (r) activeRefs.add(r);
+  }
+  for (const ent of body.entities ?? []) {
+    const r = sanitizeImageRef(ent.imageRef);
+    if (r) activeRefs.add(r);
+  }
+  const existingMedia = await env.DB
+    .prepare('SELECT image_ref, r2_key FROM media_objects WHERE user_id = ? AND project_id = ?')
+    .bind(user.id, projectId)
+    .all<{ image_ref: string; r2_key: string }>();
+  const orphanedKeys = new Set<string>();
+  for (const m of existingMedia.results ?? []) {
+    if (!activeRefs.has(m.image_ref)) {
+      await env.DB
+        .prepare('DELETE FROM media_objects WHERE user_id = ? AND image_ref = ?')
+        .bind(user.id, m.image_ref)
+        .run();
+      orphanedKeys.add(m.r2_key);
+    }
+  }
+  if (env.MEDIA_BUCKET) {
+    for (const r2Key of orphanedKeys) {
+      if (!r2Key.startsWith('user-media/')) continue;
+      const cnt = await env.DB
+        .prepare('SELECT COUNT(*) AS cnt FROM media_objects WHERE r2_key = ?')
+        .bind(r2Key)
+        .first<{ cnt: number }>();
+      if ((cnt?.cnt ?? 0) === 0) {
+        await env.MEDIA_BUCKET.delete(r2Key).catch(() => undefined);
+      }
+    }
+  }
+
   return jsonResponse({ ok: true, syncedAt: Date.now() });
 };
 
@@ -190,6 +228,30 @@ export const onRequestDelete = async ({
   if (!env.DB) return jsonResponse({ error: 'Cloud database not configured.' }, 503);
   const user = await getAuthUser(request, env.DB);
   if (!user) return jsonResponse({ error: 'Not authenticated.' }, 401);
+
+  const projectMedia = await env.DB
+    .prepare('SELECT r2_key FROM media_objects WHERE user_id = ? AND project_id = ?')
+    .bind(user.id, params.id)
+    .all<{ r2_key: string }>();
+  const keysToCheck = Array.from(new Set((projectMedia.results ?? []).map((r) => r.r2_key)));
+
+  await env.DB
+    .prepare('DELETE FROM media_objects WHERE user_id = ? AND project_id = ?')
+    .bind(user.id, params.id)
+    .run();
+
+  if (env.MEDIA_BUCKET) {
+    for (const r2Key of keysToCheck) {
+      if (!r2Key.startsWith('user-media/')) continue;
+      const cnt = await env.DB
+        .prepare('SELECT COUNT(*) AS cnt FROM media_objects WHERE r2_key = ?')
+        .bind(r2Key)
+        .first<{ cnt: number }>();
+      if ((cnt?.cnt ?? 0) === 0) {
+        await env.MEDIA_BUCKET.delete(r2Key).catch(() => undefined);
+      }
+    }
+  }
 
   await env.DB
     .prepare('DELETE FROM projects WHERE id = ? AND user_id = ?')

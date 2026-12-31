@@ -80,9 +80,25 @@ CREATE TABLE IF NOT EXISTS script_tags (
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS media_objects (
+  user_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  image_ref TEXT NOT NULL,
+  r2_key TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  content_type TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, image_ref),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_elements_project ON script_elements(project_id, order_index ASC);
 CREATE INDEX IF NOT EXISTS idx_panels_project ON storyboard_panels(project_id, order_index ASC);
 CREATE INDEX IF NOT EXISTS idx_entities_project ON production_entities(project_id, category ASC, name ASC);
 CREATE INDEX IF NOT EXISTS idx_tags_project ON script_tags(project_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_media_user_project ON media_objects(user_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_media_user_sha ON media_objects(user_id, sha256);
+CREATE INDEX IF NOT EXISTS idx_media_r2_key ON media_objects(r2_key);

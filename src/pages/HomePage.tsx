@@ -94,7 +94,7 @@ export const HomePage: React.FC<Props> = ({
             <div>
               <strong>Your data stays under your control:</strong>{' '}
               {user
-                ? 'Script & project text sync securely to your private Cloudflare account. Images, sketches, and gallery media stay strictly in a dedicated local folder on this device.'
+                ? 'Scripts and auto-compressed images/sketches (under 500 KB) sync privately to your Cloudflare account across phone, tablet, and PC.'
                 : 'Working in local device mode. Text & media are saved on this device until Cloudflare D1 is connected.'}
             </div>
           </div>
