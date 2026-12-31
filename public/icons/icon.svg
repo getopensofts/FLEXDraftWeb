@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72">
+<rect x="18" y="18" width="72" height="72" rx="16" fill="#F2F4EF"/>
+<path d="M40.5,32.5 L58.5,32.5 L70.5,44.5 L70.5,74.5 A4.5,4.5 0,0 1,66 79 L40.5,79 A4.5,4.5 0,0 1,36 74.5 L36,37 A4.5,4.5 0,0 1,40.5 32.5 Z" fill="#D4E2D5" stroke="none" stroke-width="0" stroke-linecap="butt" stroke-linejoin="miter"/>
+<path d="M39.5,30.5 L57.5,30.5 L68.5,41.5 L68.5,72.5 A4.5,4.5 0,0 1,64 77 L39.5,77 A4.5,4.5 0,0 1,35 72.5 L35,35 A4.5,4.5 0,0 1,39.5 30.5 Z" fill="#D5ECD9" stroke="#2F4E3C" stroke-width="1.9" stroke-linecap="butt" stroke-linejoin="round"/>
+<path d="M57.5,30.5 L68.5,41.5 L60.5,41.5 A3,3 0,0 1,57.5 38.5 Z" fill="#B7DBC0" stroke="#2F4E3C" stroke-width="1.9" stroke-linecap="butt" stroke-linejoin="round"/>
+<path d="M42,42.5 L54,42.5 A1.5,1.5 0,0 1,55.5 44 L55.5,52 A1.5,1.5 0,0 1,54 53.5 L42,53.5 A1.5,1.5 0,0 1,40.5 52 L40.5,44 A1.5,1.5 0,0 1,42 42.5 Z" fill="#EDF7EE" stroke="#3F664E" stroke-width="1.35" stroke-linecap="butt" stroke-linejoin="round"/>
+<path d="M41.3,52.8 L41.3,50.1 Q44.5,46.7 47.4,49.4 Q51.1,46.1 54.7,49.7 L54.7,52.8 Z" fill="#89B396" stroke="none" stroke-width="0" stroke-linecap="butt" stroke-linejoin="miter"/>
+<path d="M51.5,45.8 m-1.35,0 a1.35,1.35 0,1 0,2.7 0 a1.35,1.35 0,1 0,-2.7 0" fill="#4E7A5D" stroke="none" stroke-width="0" stroke-linecap="butt" stroke-linejoin="miter"/>
+<path d="M41,59.5 L60.5,59.5" fill="none" stroke="#2F4E3C" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="miter"/>
+<path d="M41,65 L54.5,65" fill="none" stroke="#5A7D66" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="miter"/>
+<path d="M41,70.5 L50,70.5" fill="none" stroke="#73947E" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="miter"/>
+<path d="M56.8,76.8 C56.2,65.6 63.0,55.8 78.8,52.8 C78.0,68.2 69.8,76.4 56.8,76.8 Z" fill="#F2F4EF" stroke="none" stroke-width="0" stroke-linecap="butt" stroke-linejoin="miter"/>
+<path d="M58.8,74.8 C58.5,65.2 64.9,57.4 77.0,54.8 C76.0,67.2 69.0,74.2 58.8,74.8 Z" fill="#2E5B42" stroke="none" stroke-width="0" stroke-linecap="butt" stroke-linejoin="miter"/>
+<path d="M58.8,74.8 C64.2,68.8 70.4,62.0 77.0,54.8 C64.9,57.4 58.5,65.2 58.8,74.8 Z" fill="#447A5B" stroke="none" stroke-width="0" stroke-linecap="butt" stroke-linejoin="miter"/>
+<path d="M57.6,76.0 Q65.0,67.0 72.8,59.0" fill="none" stroke="#EDF5EE" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="miter"/>
+</svg>

@@ -1,0 +1,115 @@
+name: Build & Deploy FLEXDraftWeb
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  R2_BUCKET: getopensofts
+  R2_FOLDER: "Free Web Application/FLEXDraftWeb"
+  PAGES_PROJECT: flexdraft
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check and build PWA (dist/)
+        run: npm run build
+
+      - name: Upload dist/ to Cloudflare R2 (Free Web Application/FLEXDraftWeb)
+        id: r2_upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: python3 {0}
+        run: |
+          import json, mimetypes, os, sys, urllib.parse, urllib.request
+          from pathlib import Path
+
+          token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+          if not token:
+              print("::warning::CLOUDFLARE_API_TOKEN secret is not set yet. Build succeeded; skipping R2 & Pages upload.")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                  out.write("has_token=false\n")
+              sys.exit(0)
+
+          bucket = os.environ["R2_BUCKET"]
+          r2_folder = os.environ["R2_FOLDER"]
+          dist_dir = Path("dist")
+
+          def cf_request(method, url, data=None, content_type=None):
+              headers = {"Authorization": f"Bearer {token}"}
+              if content_type:
+                  headers["Content-Type"] = content_type
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=180) as resp:
+                  return resp.status, resp.read()
+
+          account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+          if not account_id:
+              _, acc_raw = cf_request("GET", "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+              acc_json = json.loads(acc_raw.decode("utf-8"))
+              accounts = acc_json.get("result") or []
+              if not accounts:
+                  print(f"ERROR: Could not find Cloudflare account for token: {acc_json}", file=sys.stderr)
+                  sys.exit(1)
+              account_id = accounts[0]["id"]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("has_token=true\n")
+              out.write(f"account_id={account_id}\n")
+
+          EXTRA_TYPES = {
+              ".webmanifest": "application/manifest+json; charset=utf-8",
+              ".ttf": "font/ttf",
+              ".svg": "image/svg+xml",
+              ".js": "application/javascript; charset=utf-8",
+              ".css": "text/css; charset=utf-8",
+              ".html": "text/html; charset=utf-8",
+              ".json": "application/json; charset=utf-8",
+              ".png": "image/png",
+          }
+
+          uploaded = 0
+          for file_path in sorted(dist_dir.rglob("*")):
+              if not file_path.is_file():
+                  continue
+              rel = file_path.relative_to(dist_dir).as_posix()
+              raw_key = f"{r2_folder}/{rel}"
+              encoded_key = urllib.parse.quote(raw_key, safe="/")
+              ctype = EXTRA_TYPES.get(file_path.suffix.lower()) or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+              url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/r2/buckets/{bucket}/objects/{encoded_key}"
+              status, _ = cf_request("PUT", url, data=file_path.read_bytes(), content_type=ctype)
+              if status not in (200, 201):
+                  raise RuntimeError(f"Upload of {raw_key} failed with HTTP {status}")
+              uploaded += 1
+              print(f"Uploaded -> r2://{bucket}/{raw_key} [HTTP {status}]")
+
+          print(f"[OK] Uploaded {uploaded} files to r2://{bucket}/{r2_folder}/")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
+              s.write(f"### R2 Upload Complete\n- Bucket path: `r2://{bucket}/{r2_folder}/` ({uploaded} files)\n")
+
+      - name: Deploy dist/ + functions/ to Cloudflare Pages (flexdraft.pages.dev)
+        if: steps.r2_upload.outputs.has_token == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.r2_upload.outputs.account_id }}
+        run: |
+          if grep -q "REPLACE_WITH_YOUR_D1_DATABASE_ID" wrangler.toml; then
+            echo "::warning::wrangler.toml still has placeholder D1 database_id. Deploying static assets; create D1 database 'flexdraft-db' and update wrangler.toml to enable cloud accounts."
+          fi
+          npx --yes wrangler@latest pages deploy dist --project-name="${PAGES_PROJECT}" --branch=main --commit-dirty=true || echo "::warning::Cloudflare Pages deploy skipped or token needs Pages Edit permission."

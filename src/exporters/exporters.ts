@@ -1,0 +1,531 @@
+import { jsPDF } from 'jspdf';
+import JSZip from 'jszip';
+import {
+  DEFAULT_AUTHOR,
+  ElementType,
+  ProductionEntity,
+  Project,
+  ScriptElement,
+  ScriptTag,
+  StoryboardPanel,
+  WorkspaceSnapshot,
+  formatProjectLabel,
+  formatRatioLabel,
+  shotTypeLabel,
+} from '../types/models';
+import {
+  buildProjectStats,
+  collectKnownCharacterNames,
+  findCharacterMatches,
+  formatRuntime,
+  formatTimestamp,
+  safeFileBase,
+  titleCaseCharacter,
+} from '../lib/domain';
+import { ELEMENT_COLORS } from '../lib/theme';
+import {
+  blobToDataUrl,
+  getLocalMediaBlob,
+  listAllLocalMedia,
+  saveLocalMediaBlob,
+} from '../storage/localMedia';
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/**
+ * Exports a Screenplay PDF matching the in-app Light theme colors, bolding, italics,
+ * balanced centered dialogue (17% left + 17% right margins), right-aligned shots/transitions,
+ * and automatic title-case bold character mentions in Action and Dialogue.
+ */
+export function exportScreenplayPdf(
+  project: Project,
+  elements: ScriptElement[],
+  entities: ProductionEntity[],
+  watermark = false
+) {
+  const colors = ELEMENT_COLORS.LIGHT;
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageW = 595;
+  const pageH = 842;
+  const margin = 54;
+  const contentW = pageW - margin * 2;
+  const bottom = pageH - margin - 20;
+
+  // Title page
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(...hexToRgb(colors.SCENE_HEADING));
+  doc.text(project.title.toUpperCase(), pageW / 2, 270, { align: 'center', maxWidth: contentW });
+
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(12);
+  doc.setTextColor(...hexToRgb(colors.ACTION));
+  doc.text(DEFAULT_AUTHOR, pageW / 2, 330, { align: 'center' });
+
+  doc.setTextColor(...hexToRgb(colors.PARENTHETICAL));
+  doc.setFontSize(10.5);
+  doc.text(`${formatProjectLabel(project.format)} | ${formatRatioLabel(project.aspectRatio)}`, pageW / 2, pageH - 140, { align: 'center' });
+  doc.text(`FLEXDrafts | ${formatTimestamp(Date.now())}`, pageW / 2, pageH - 122, { align: 'center' });
+
+  // Script pages
+  let scriptPage = 1;
+  doc.addPage();
+  let y = margin;
+
+  const drawPageFooter = () => {
+    if (watermark) {
+      doc.setTextColor(210, 214, 210);
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(46);
+      doc.text('FLEXDrafts', pageW / 2, pageH / 2, { align: 'center', angle: 32 });
+    }
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(100, 105, 110);
+    doc.text(`${scriptPage}.`, pageW / 2, pageH - 28, { align: 'center' });
+  };
+
+  const sorted = [...elements].sort((a, b) => a.orderIndex - b.orderIndex);
+  const knownChars = collectKnownCharacterNames(entities, sorted);
+  const charRgb = hexToRgb(colors.CHARACTER);
+
+  for (const el of sorted) {
+    const raw = el.content.trim();
+    if (!raw && el.type !== 'SCENE_HEADING') continue;
+    let text = raw;
+    if (el.type === 'SCENE_HEADING') text = (raw || `SCENE ${el.sceneNumber ?? '?'}`).toUpperCase();
+    else if (el.type === 'CHARACTER' || el.type === 'TRANSITION' || el.type === 'SHOT') text = raw.toUpperCase();
+    else if (el.type === 'PARENTHETICAL') text = `(${raw})`;
+
+    const baseRgb = hexToRgb(colors[el.type]);
+    const isBold = el.type === 'SCENE_HEADING' || el.type === 'CHARACTER' || el.type === 'SHOT';
+    const isItalic = el.type === 'DIALOGUE';
+    const fontStyle = isBold ? 'bold' : isItalic ? 'italic' : 'normal';
+
+    let leftIndent = 0;
+    let rightIndent = 0;
+    let spaceBefore = 8;
+    let spaceAfter = 2;
+    let align: 'left' | 'center' | 'right' = 'left';
+
+    if (el.type === 'SCENE_HEADING') { spaceBefore = 14; spaceAfter = 3; align = 'left'; }
+    else if (el.type === 'ACTION') { spaceBefore = 9; spaceAfter = 2; align = 'left'; }
+    else if (el.type === 'CHARACTER') { spaceBefore = 12; spaceAfter = 1; align = 'center'; }
+    else if (el.type === 'PARENTHETICAL') { leftIndent = contentW * 0.17; rightIndent = contentW * 0.17; spaceBefore = 1; spaceAfter = 1; align = 'center'; }
+    else if (el.type === 'DIALOGUE') { leftIndent = contentW * 0.17; rightIndent = contentW * 0.17; spaceBefore = 2; spaceAfter = 8; align = 'center'; }
+    else if (el.type === 'SHOT') { spaceBefore = 8; spaceAfter = 2; align = 'right'; }
+    else if (el.type === 'TRANSITION') { spaceBefore = 10; spaceAfter = 8; align = 'right'; }
+
+    const availW = Math.max(80, contentW - leftIndent - rightIndent);
+    doc.setFont('courier', fontStyle);
+    doc.setFontSize(11.5);
+    const wrapped: string[] = doc.splitTextToSize(text, availW);
+    const lineH = 15;
+    const needed = spaceBefore + wrapped.length * lineH + spaceAfter;
+
+    if (y > margin && y + needed > bottom) {
+      drawPageFooter();
+      doc.addPage();
+      scriptPage += 1;
+      y = margin;
+    }
+    if (y > margin) y += spaceBefore;
+
+    for (const rowText of wrapped) {
+      const hasMentions = (el.type === 'ACTION' || el.type === 'DIALOGUE') && knownChars.length > 0;
+      const matches = hasMentions ? findCharacterMatches(rowText, knownChars) : [];
+      if (matches.length === 0) {
+        doc.setFont('courier', fontStyle);
+        doc.setTextColor(...baseRgb);
+        const x = align === 'center' ? margin + leftIndent + availW / 2 : align === 'right' ? pageW - margin - rightIndent : margin + leftIndent;
+        doc.text(rowText, x, y + 11, { align });
+      } else {
+        // Render segment by segment so character names appear title-cased, bold (bolditalic in dialogue), and terracotta!
+        const rowW = doc.getTextWidth(rowText);
+        let curX = align === 'center'
+          ? margin + leftIndent + (availW - rowW) / 2
+          : align === 'right'
+            ? pageW - margin - rightIndent - rowW
+            : margin + leftIndent;
+        let cursor = 0;
+        for (const m of matches) {
+          if (m.start > cursor) {
+            const before = rowText.slice(cursor, m.start);
+            doc.setFont('courier', fontStyle);
+            doc.setTextColor(...baseRgb);
+            doc.text(before, curX, y + 11);
+            curX += doc.getTextWidth(before);
+          }
+          const titled = titleCaseCharacter(rowText.slice(m.start, m.end));
+          doc.setFont('courier', el.type === 'DIALOGUE' ? 'bolditalic' : 'bold');
+          doc.setTextColor(...charRgb);
+          doc.text(titled, curX, y + 11);
+          curX += doc.getTextWidth(titled);
+          cursor = m.end;
+        }
+        if (cursor < rowText.length) {
+          const tail = rowText.slice(cursor);
+          doc.setFont('courier', fontStyle);
+          doc.setTextColor(...baseRgb);
+          doc.text(tail, curX, y + 11);
+        }
+      }
+      y += lineH;
+    }
+    y += spaceAfter;
+  }
+
+  drawPageFooter();
+  doc.save(`${safeFileBase(project.title)}_screenplay.pdf`);
+}
+
+export async function exportStoryboardPdf(
+  project: Project,
+  elements: ScriptElement[],
+  panels: StoryboardPanel[]
+) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageW = 595;
+  const pageH = 842;
+  const margin = 30;
+  const gutter = 10;
+  const cols = 2;
+  const rows = 3;
+  const perPage = cols * rows;
+  const cellW = (pageW - margin * 2 - gutter) / cols;
+  const gridTop = margin + 46;
+  const cellH = (pageH - gridTop - margin - 20 - gutter * 2) / rows;
+  const headings = new Map(elements.filter((e) => e.type === 'SCENE_HEADING').map((e) => [e.id, e.content]));
+  const sorted = [...panels].sort((a, b) => a.orderIndex - b.orderIndex);
+  const totalPages = Math.max(1, Math.ceil(sorted.length / perPage));
+
+  for (let p = 0; p < totalPages; p++) {
+    if (p > 0) doc.addPage();
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(45, 122, 79);
+    doc.text(project.title.toUpperCase(), margin, margin + 16);
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(90, 95, 100);
+    doc.text(`STORYBOARD · ${formatRatioLabel(project.aspectRatio)} · ${DEFAULT_AUTHOR}`, margin, margin + 30);
+    doc.text(`Page ${p + 1} of ${totalPages}`, pageW - margin, margin + 30, { align: 'right' });
+
+    for (let slot = 0; slot < perPage; slot++) {
+      const idx = p * perPage + slot;
+      const item = sorted[idx];
+      if (!item) break;
+      const col = slot % cols;
+      const row = Math.floor(slot / cols);
+      const x = margin + col * (cellW + gutter);
+      const y = gridTop + row * (cellH + gutter);
+      doc.setDrawColor(185, 195, 188);
+      doc.rect(x, y, cellW, cellH);
+
+      const imgH = cellH - 72;
+      const blob = await getLocalMediaBlob(item.imageRef);
+      if (blob) {
+        try {
+          const dataUrl = await blobToDataUrl(blob);
+          const fmt = blob.type.includes('png') ? 'PNG' : 'JPEG';
+          doc.addImage(dataUrl, fmt, x + 6, y + 6, cellW - 12, imgH);
+        } catch {
+          // skip unreadable image
+        }
+      } else {
+        doc.setFontSize(9);
+        doc.setTextColor(150, 155, 152);
+        doc.text(`${shotTypeLabel(item.shotType)} · ${item.cameraMovement}`, x + cellW / 2, y + imgH / 2, { align: 'center' });
+      }
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(14, 126, 140);
+      doc.text(`#${idx + 1}  ${shotTypeLabel(item.shotType).toUpperCase()} · ${item.cameraMovement.toUpperCase()} · ${item.durationSec}s`, x + 6, y + imgH + 18, { maxWidth: cellW - 12 });
+      doc.setTextColor(45, 122, 79);
+      doc.text((item.linkedSceneId && headings.get(item.linkedSceneId)) || 'Unlinked panel', x + 6, y + imgH + 30, { maxWidth: cellW - 12 });
+      doc.setFont('courier', 'normal');
+      doc.setTextColor(74, 85, 96);
+      doc.text(item.description || 'No description', x + 6, y + imgH + 44, { maxWidth: cellW - 12 });
+    }
+  }
+  doc.save(`${safeFileBase(project.title)}_storyboard.pdf`);
+}
+
+export function exportStatsPdf(
+  project: Project,
+  elements: ScriptElement[],
+  panels: StoryboardPanel[],
+  entities: ProductionEntity[],
+  section: string
+) {
+  const stats = buildProjectStats(project, elements, panels, entities);
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  let y = 50;
+  const push = (text: string, bold = false, size = 10.5, color: [number, number, number] = [45, 52, 58]) => {
+    if (y > 780) { doc.addPage(); y = 50; }
+    doc.setFont('courier', bold ? 'bold' : 'normal');
+    doc.setFontSize(size);
+    doc.setTextColor(...color);
+    const lines: string[] = doc.splitTextToSize(text, 495);
+    for (const l of lines) {
+      if (y > 780) { doc.addPage(); y = 50; }
+      doc.text(l, 50, y);
+      y += size * 1.4;
+    }
+  };
+  push(project.title.toUpperCase(), true, 16, [45, 122, 79]);
+  push(`STATISTICS · ${section.toUpperCase()} · ${DEFAULT_AUTHOR}`, false, 9.5, [100, 110, 105]);
+  y += 10;
+  push(`Characters: ${stats.characterCount} | Locations: ${stats.scriptLocationCount} | Scenes: ${stats.sceneCount} | Shots: ${stats.shotCount}`);
+  push(`Dialogue lines: ${stats.dialogueCount} | Words: ${stats.totalWordCount} | Pages: ${stats.pageCount} | Est. runtime: ${formatRuntime(stats.estimatedRuntimeSeconds)}`);
+  push(`Storyboard panels: ${stats.panelCount} | Saved Art: ${stats.panelsWithArtCount} | Completed: ${stats.completedPanelCount} | Runtime: ${formatRuntime(stats.panelDurationTotalSec)}`);
+  y += 10;
+  push('DIALOGUE BY CHARACTER', true, 11, [194, 94, 42]);
+  stats.dialoguesPerCharacter.forEach((c) => push(`${c.name}: ${c.lineCount} lines (${Math.round(c.share * 100)}%)`));
+  y += 8;
+  push('CHARACTER MENTIONS (ACTION & DIALOGUE)', true, 11, [194, 94, 42]);
+  stats.characterMentions.forEach((m) => {
+    push(`${m.name}: ${m.totalCount} total (${m.actionCount} act · ${m.dialogueCount} dia)`, true, 10);
+    m.lines.slice(0, 12).forEach((l) => push(`  [${l.type === 'ACTION' ? 'ACT' : 'DIA'}] ${l.sceneNumber ? `Sc.${l.sceneNumber} ` : ''}${l.text}`, false, 9));
+  });
+  doc.save(`${safeFileBase(project.title)}_stats_${section.toLowerCase()}.pdf`);
+}
+
+export function exportShotsPdf(project: Project, elements: ScriptElement[]) {
+  const stats = buildProjectStats(project, elements, [], []);
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  let y = 50;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(16);
+  doc.setTextColor(14, 126, 140);
+  doc.text(`${project.title.toUpperCase()} — SHOT LIST`, 50, y);
+  y += 28;
+  doc.setFontSize(10);
+  stats.shots.forEach((s) => {
+    if (y > 780) { doc.addPage(); y = 50; }
+    doc.setFont('courier', 'bold');
+    doc.setTextColor(14, 126, 140);
+    doc.text(`#${s.index + 1}  ${s.label}`, 50, y); y += 14;
+    doc.setFont('courier', 'normal');
+    doc.setTextColor(74, 85, 96);
+    doc.text(`Scene: ${s.sceneHeading || 'No scene yet'} · Dialogue: ${s.dialogueCount}`, 62, y, { maxWidth: 480 }); y += 14;
+    if (s.detail) { doc.text(`Detail: ${s.detail}`, 62, y, { maxWidth: 480 }); y += 14; }
+    y += 6;
+  });
+  doc.save(`${safeFileBase(project.title)}_shots.pdf`);
+}
+
+export function exportTxt(project: Project, elements: ScriptElement[]) {
+  const lines = [...elements]
+    .sort((a, b) => a.orderIndex - b.orderIndex)
+    .map((e) => {
+      if (e.type === 'PARENTHETICAL') return `    (${e.content})`;
+      if (e.type === 'CHARACTER') return `\n        ${e.content.toUpperCase()}`;
+      if (e.type === 'DIALOGUE') return `    ${e.content}`;
+      if (e.type === 'SCENE_HEADING') return `\n${e.content.toUpperCase()}`;
+      return e.content;
+    });
+  downloadBlob(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }), `${safeFileBase(project.title)}.txt`);
+}
+
+export function exportFdx(project: Project, elements: ScriptElement[]) {
+  const typeMap: Record<ElementType, string> = {
+    SCENE_HEADING: 'Scene Heading',
+    ACTION: 'Action',
+    CHARACTER: 'Character',
+    DIALOGUE: 'Dialogue',
+    PARENTHETICAL: 'Parenthetical',
+    TRANSITION: 'Transition',
+    SHOT: 'Shot',
+  };
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const body = [...elements]
+    .sort((a, b) => a.orderIndex - b.orderIndex)
+    .map((e) => `    <Paragraph Type="${typeMap[e.type]}"><Text>${esc(e.content)}</Text></Paragraph>`)
+    .join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<FinalDraft DocumentType="Script" Template="No" Version="1">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>`;
+  downloadBlob(new Blob([xml], { type: 'application/xml;charset=utf-8' }), `${safeFileBase(project.title)}.fdx`);
+}
+
+export function parseFdx(xmlText: string, projectId: string): ScriptElement[] {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  const reverseMap: Record<string, ElementType> = {
+    'Scene Heading': 'SCENE_HEADING',
+    Action: 'ACTION',
+    Character: 'CHARACTER',
+    Dialogue: 'DIALOGUE',
+    Parenthetical: 'PARENTHETICAL',
+    Transition: 'TRANSITION',
+    Shot: 'SHOT',
+  };
+  const nodes = Array.from(doc.querySelectorAll('Paragraph'));
+  let sceneNum = 0;
+  return nodes.map((p, idx) => {
+    const type = reverseMap[p.getAttribute('Type') || 'Action'] ?? 'ACTION';
+    const content = Array.from(p.querySelectorAll('Text')).map((t) => t.textContent ?? '').join('');
+    if (type === 'SCENE_HEADING') sceneNum += 1;
+    return {
+      id: crypto.randomUUID(),
+      projectId,
+      orderIndex: idx,
+      type,
+      content,
+      sceneNumber: type === 'SCENE_HEADING' ? sceneNum : null,
+    };
+  });
+}
+
+/** Portable .flexdraft project zip (JSON + local media) compatible with Android FLEXDrafts! */
+export async function exportFlexDraftFile(
+  project: Project,
+  elements: ScriptElement[],
+  panels: StoryboardPanel[],
+  entities: ProductionEntity[],
+  tags: ScriptTag[]
+) {
+  const zip = new JSZip();
+  const mediaFolder = zip.folder('media');
+  const payloadPanels = [];
+  for (const p of panels) {
+    const blob = await getLocalMediaBlob(p.imageRef);
+    let mediaFile: string | null = null;
+    if (blob && mediaFolder && p.imageRef) {
+      mediaFile = `media/${p.imageRef}`;
+      zip.file(mediaFile, blob);
+    }
+    payloadPanels.push({
+      ...p,
+      imagePath: mediaFile,
+      imageRef: p.imageRef,
+    });
+  }
+  const payloadEntities = [];
+  for (const e of entities) {
+    const blob = await getLocalMediaBlob(e.imageRef);
+    let mediaFile: string | null = null;
+    if (blob && mediaFolder && e.imageRef) {
+      mediaFile = `media/${e.imageRef}`;
+      zip.file(mediaFile, blob);
+    }
+    payloadEntities.push({
+      ...e,
+      imagePath: mediaFile,
+      imageRef: e.imageRef,
+    });
+  }
+  zip.file(
+    'flexdraft.json',
+    JSON.stringify({ format: 'FLEXDRAFT_PROJECT', version: 1, project, elements, panels: payloadPanels, entities: payloadEntities, tags }, null, 2)
+  );
+  const blob = await zip.generateAsync({ type: 'blob' });
+  downloadBlob(blob, `${safeFileBase(project.title)}.flexdraft`);
+}
+
+export async function exportMediaFolderZip() {
+  const items = await listAllLocalMedia();
+  const zip = new JSZip();
+  for (const item of items) {
+    zip.file(`FLEXDraft-Media/${item.key}`, item.blob);
+  }
+  const blob = await zip.generateAsync({ type: 'blob' });
+  downloadBlob(blob, `FLEXDraft-Media-${new Date().toISOString().slice(0, 10)}.zip`);
+}
+
+export async function importMediaFolderZip(file: File): Promise<number> {
+  const zip = await JSZip.loadAsync(file);
+  let count = 0;
+  for (const [path, entry] of Object.entries(zip.files)) {
+    if (entry.dir) continue;
+    const clean = path.replace(/^FLEXDraft-Media\//, '').replace(/^media\//, '');
+    if (!clean.includes('/')) continue;
+    const blob = await entry.async('blob');
+    await saveLocalMediaBlob(clean, blob);
+    count += 1;
+  }
+  return count;
+}
+
+export async function exportFullBackupZip(snapshot: WorkspaceSnapshot) {
+  const zip = new JSZip();
+  zip.file('backup.json', JSON.stringify({ format: 'FLEXDRAFTS_BACKUP', version: 2, createdAt: Date.now(), ...snapshot }, null, 2));
+  const media = await listAllLocalMedia();
+  for (const m of media) zip.file(`media/${m.key}`, m.blob);
+  const blob = await zip.generateAsync({ type: 'blob' });
+  downloadBlob(blob, `FLEXDrafts_backup_${new Date().toISOString().slice(0, 10)}.zip`);
+}
+
+export async function importFullBackupZip(file: File): Promise<WorkspaceSnapshot> {
+  const zip = await JSZip.loadAsync(file);
+  const jsonEntry = zip.file('backup.json') || zip.file('flexdraft.json');
+  if (!jsonEntry) throw new Error('No backup.json or flexdraft.json found in zip.');
+  const data = JSON.parse(await jsonEntry.async('text'));
+  for (const [path, entry] of Object.entries(zip.files)) {
+    if (!entry.dir && path.startsWith('media/')) {
+      const key = path.slice('media/'.length);
+      await saveLocalMediaBlob(key, await entry.async('blob'));
+    }
+  }
+  if (data.project) {
+    // Single .flexdraft import — assign fresh IDs so existing projects stay safe.
+    const newPid = crypto.randomUUID();
+    const elMap = new Map<string, string>();
+    const entMap = new Map<string, string>();
+    const elements: ScriptElement[] = (data.elements ?? []).map((e: ScriptElement) => {
+      const id = crypto.randomUUID();
+      elMap.set(e.id, id);
+      return { ...e, id, projectId: newPid };
+    });
+    const entities: ProductionEntity[] = (data.entities ?? []).map((e: ProductionEntity) => {
+      const id = crypto.randomUUID();
+      entMap.set(e.id, id);
+      return { ...e, id, projectId: newPid };
+    });
+    const panels: StoryboardPanel[] = (data.panels ?? []).map((p: StoryboardPanel) => ({
+      ...p,
+      id: crypto.randomUUID(),
+      projectId: newPid,
+      linkedSceneId: p.linkedSceneId ? elMap.get(p.linkedSceneId) ?? null : null,
+      imageRef: p.imageRef ?? null,
+    }));
+    const tags: ScriptTag[] = (data.tags ?? []).map((t: ScriptTag) => ({
+      ...t,
+      id: crypto.randomUUID(),
+      projectId: newPid,
+      elementId: elMap.get(t.elementId) ?? t.elementId,
+      entityId: entMap.get(t.entityId) ?? t.entityId,
+    }));
+    return {
+      projects: [{ ...data.project, id: newPid, updatedAt: Date.now() }],
+      elements,
+      panels,
+      entities,
+      tags,
+    };
+  }
+  return {
+    projects: data.projects ?? [],
+    elements: data.elements ?? [],
+    panels: data.panels ?? [],
+    entities: data.entities ?? [],
+    tags: data.tags ?? [],
+  };
+}
