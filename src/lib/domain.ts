@@ -36,6 +36,36 @@ export function sceneLocationPart(raw: string): string {
   return loc.trim().toUpperCase();
 }
 
+export interface ScriptEntitySeed {
+  category: 'CHARACTER' | 'LOCATION';
+  name: string;
+}
+
+/**
+ * Characters and locations that appear in the script. Used to keep Kit in sync
+ * automatically: every CHARACTER cue becomes a Character, every SCENE_HEADING location
+ * becomes a Location (without duplicates inside the script itself).
+ */
+export function extractScriptEntities(elements: ScriptElement[]): ScriptEntitySeed[] {
+  const seen = new Set<string>();
+  const result: ScriptEntitySeed[] = [];
+  const push = (category: 'CHARACTER' | 'LOCATION', raw: string) => {
+    const name = raw.trim().toUpperCase();
+    if (!name) return;
+    const key = `${category}:${name}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push({ category, name });
+  };
+  [...elements]
+    .sort((a, b) => a.orderIndex - b.orderIndex)
+    .forEach((el) => {
+      if (el.type === 'CHARACTER') push('CHARACTER', el.content);
+      else if (el.type === 'SCENE_HEADING') push('LOCATION', sceneLocationPart(el.content));
+    });
+  return result;
+}
+
 export function formatRuntime(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(safe / 3600);

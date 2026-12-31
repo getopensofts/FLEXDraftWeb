@@ -141,7 +141,7 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
           <Film size={40} style={{ color: 'var(--primary)', opacity: 0.65 }} />
           <h3 style={{ margin: '10px 0 4px' }}>Your storyboard starts here</h3>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-            Tap <strong>Sync Scenes</strong> to pull scene headings from Write, or <strong>+ Panel</strong> to add standalone frames.
+            Scene headings from Write are synced automatically; tap <strong>Sync Scenes</strong> to catch up, or <strong>+ Panel</strong> to add standalone frames.
           </p>
         </div>
       ) : (

@@ -457,7 +457,7 @@ export const ScreenplayCanvasPage: React.FC<Props> = ({
           <Clapperboard size={44} color="var(--primary)" style={{ opacity: 0.75, marginBottom: 10 }} />
           <h3 style={{ margin: '0 0 6px' }}>No screenplay nodes yet</h3>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-            Open <strong>Board</strong> and add panels or tap <strong>Sync Scenes</strong> to generate storyboard cards. They will appear here as a draggable node sequence just like DaVinci Resolve.
+            Scene headings from <strong>Write</strong> sync into storyboard cards automatically. They will appear here as a draggable node sequence just like DaVinci Resolve.
           </p>
         </div>
       </div>

@@ -29,6 +29,7 @@ import {
   normalizeProject,
 } from './types/models';
 import { applyThemeCssVars } from './lib/theme';
+import { extractScriptEntities } from './lib/domain';
 import {
   apiDeleteProject,
   apiFetchWorkspace,
@@ -448,6 +449,93 @@ export const App: React.FC = () => {
     () => workspace.tags.filter((t) => t.projectId === activeProjectId),
     [workspace.tags, activeProjectId]
   );
+
+  /** Scene heading ids in order — changes only when scenes are added or removed. */
+  const sceneHeadingKey = useMemo(
+    () =>
+      projectElements
+        .filter((e) => e.type === 'SCENE_HEADING')
+        .sort((a, b) => a.orderIndex - b.orderIndex)
+        .map((e) => e.id)
+        .join('|'),
+    [projectElements]
+  );
+
+  /** Characters and locations written in the script, mirrored into Kit automatically. */
+  const scriptEntities = useMemo(() => extractScriptEntities(projectElements), [projectElements]);
+  const scriptEntityKey = useMemo(
+    () => scriptEntities.map((e) => `${e.category}:${e.name}`).join('|'),
+    [scriptEntities]
+  );
+
+  /**
+   * Same automatic Script -> Board sync as Android: when scene headings appear or change
+   * (including opening an older project), add the missing storyboard panels. Deleting a
+   * panel does not re-run this effect because the heading ids did not change.
+   */
+  useEffect(() => {
+    if (!activeProjectId || !sceneHeadingKey) return;
+    const projectId = activeProjectId;
+    const snap = workspaceRef.current;
+    const headings = snap.elements
+      .filter((e) => e.projectId === projectId && e.type === 'SCENE_HEADING')
+      .sort((a, b) => a.orderIndex - b.orderIndex);
+    const projectPanelList = snap.panels.filter((p) => p.projectId === projectId);
+    const linked = new Set(projectPanelList.map((p) => p.linkedSceneId).filter(Boolean));
+    const missing = headings.filter((h) => !linked.has(h.id));
+    if (missing.length === 0) return;
+    let nextIdx = projectPanelList.reduce((max, p) => Math.max(max, p.orderIndex), -1) + 1;
+    const added: StoryboardPanel[] = missing.map((h) => ({
+      id: crypto.randomUUID(),
+      projectId,
+      linkedSceneId: h.id,
+      orderIndex: nextIdx++,
+      shotType: 'MEDIUM',
+      cameraMovement: 'Static',
+      imageRef: null,
+      description: '',
+      durationSec: 3,
+      isCompleted: false,
+      canvasX: null,
+      canvasY: null,
+    }));
+    const next = touchProject({ ...snap, panels: [...snap.panels, ...added] }, projectId);
+    setWorkspace(next);
+    scheduleCloudSync(projectId, next);
+  }, [activeProjectId, sceneHeadingKey, scheduleCloudSync]);
+
+  /**
+   * Same automatic Script -> Kit sync as Android: characters and locations appear under
+   * Characters / Locations shortly after the script pauses changing (debounced so partial
+   * typing is not turned into entries).
+   */
+  useEffect(() => {
+    if (!activeProjectId || !scriptEntityKey) return;
+    const projectId = activeProjectId;
+    const timer = window.setTimeout(() => {
+      const snap = workspaceRef.current;
+      const known = new Set(
+        snap.entities
+          .filter((e) => e.projectId === projectId)
+          .map((e) => `${e.category}:${e.name.trim().toUpperCase()}`)
+      );
+      const missing = scriptEntities.filter((e) => !known.has(`${e.category}:${e.name}`));
+      if (missing.length === 0) return;
+      const added: ProductionEntity[] = missing.map((e) => ({
+        id: crypto.randomUUID(),
+        projectId,
+        category: e.category,
+        name: e.name,
+        notes: '',
+        imageRef: null,
+        ttsVoiceName: null,
+      }));
+      const next = touchProject({ ...snap, entities: [...snap.entities, ...added] }, projectId);
+      setWorkspace(next);
+      scheduleCloudSync(projectId, next);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [activeProjectId, scriptEntityKey, scheduleCloudSync]);
 
   if (booting) {
     return (

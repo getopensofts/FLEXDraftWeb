@@ -268,7 +268,7 @@ export const KitPage: React.FC<Props> = ({
 
             {filteredEntities.length === 0 ? (
               <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
-                No {ENTITY_CATEGORIES.find((c) => c.value === categoryFilter)?.plural.toLowerCase()} yet. Tap <strong>Add</strong> to create one. Photos auto-compress under 500 KB and sync privately.
+                No {ENTITY_CATEGORIES.find((c) => c.value === categoryFilter)?.plural.toLowerCase()} yet. Characters and locations written in the script are added here automatically; tap <strong>Add</strong> to create one manually. Photos auto-compress under 500 KB and sync privately.
               </div>
             ) : (
               <div className="board-grid">
