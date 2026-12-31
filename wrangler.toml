@@ -2,10 +2,7 @@ name = "flexdraft"
 compatibility_date = "2025-12-01"
 pages_build_output_dir = "dist"
 
-# Bind your D1 database 'flexdraft-db' as variable name 'DB' in:
-# Cloudflare Dashboard -> Workers & Pages -> flexdraft -> Settings -> Bindings -> Add -> D1 Database
-# (Or uncomment below and paste your real UUID from `npx wrangler d1 create flexdraft-db`)
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "flexdraft-db"
-# database_id = "YOUR_D1_DATABASE_ID"
+[[d1_databases]]
+binding = "DB"
+database_name = "flexdraft-db"
+database_id = "766d11b7-e0c9-41da-ae6d-cc4249d3e972"
