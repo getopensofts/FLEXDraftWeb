@@ -4,6 +4,7 @@ import {
   Film,
   HardDrive,
   LogOut,
+  Pencil,
   Plus,
   Search,
   Settings,
@@ -38,6 +39,8 @@ interface Props {
     team: string
   ) => void;
   onDeleteProject: (id: string) => void;
+  /** Opens the details modal so existing projects can gain author/genre/team credits. */
+  onEditProject: (project: Project) => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
 }
@@ -50,6 +53,7 @@ export const HomePage: React.FC<Props> = ({
   onOpenProject,
   onCreateProject,
   onDeleteProject,
+  onEditProject,
   onOpenSettings,
   onSignOut,
 }) => {
@@ -154,14 +158,24 @@ export const HomePage: React.FC<Props> = ({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <div style={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25 }}>{p.title}</div>
-                    <button
-                      className="icon-btn"
-                      style={{ width: 30, height: 30, color: 'var(--text-muted)' }}
-                      onClick={(e) => { e.stopPropagation(); setConfirmDelete(p); }}
-                      title="Delete project"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+                      <button
+                        className="icon-btn"
+                        style={{ width: 30, height: 30, color: 'var(--text-muted)' }}
+                        onClick={(e) => { e.stopPropagation(); onEditProject(p); }}
+                        title="Edit project details"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        style={{ width: 30, height: 30, color: 'var(--text-muted)' }}
+                        onClick={(e) => { e.stopPropagation(); setConfirmDelete(p); }}
+                        title="Delete project"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <span className="badge" style={{ background: 'var(--primary-container)', color: 'var(--on-primary-container)' }}>

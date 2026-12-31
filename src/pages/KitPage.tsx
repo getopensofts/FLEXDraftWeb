@@ -417,7 +417,7 @@ export const KitPage: React.FC<Props> = ({
                 <button className="btn btn-outline" onClick={() => { exportShotsPdf(project, elements); onToast('Shots PDF exported'); }}>
                   <FileDown size={15} /> Shots PDF
                 </button>
-                <button className="btn btn-outline" onClick={() => { exportStatsPdf(project, elements, panels, entities, 'Overview'); onToast('Stats PDF exported'); }}>
+                <button className="btn btn-outline" onClick={() => { exportStatsPdf(project, elements, panels, entities); onToast('Stats PDF exported'); }}>
                   <FileDown size={15} /> Stats PDF
                 </button>
               </div>

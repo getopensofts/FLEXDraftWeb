@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import {
+  ELEMENT_TYPES,
   ElementType,
   ProductionEntity,
   Project,
@@ -273,12 +274,15 @@ export async function exportStoryboardPdf(
   doc.save(`${safeFileBase(project.title)}_storyboard.pdf`);
 }
 
+/**
+ * Exports the whole Stats page — snapshot, runtime, script, storyboard and shots — as a single
+ * PDF, in the same order and with the same de-duplicated numbers the app shows.
+ */
 export function exportStatsPdf(
   project: Project,
   elements: ScriptElement[],
   panels: StoryboardPanel[],
-  entities: ProductionEntity[],
-  section: string
+  entities: ProductionEntity[]
 ) {
   const stats = buildProjectStats(project, elements, panels, entities);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
@@ -295,22 +299,99 @@ export function exportStatsPdf(
       y += size * 1.4;
     }
   };
+  const heading = (text: string) => {
+    y += 8;
+    push(text.toUpperCase(), true, 11, [194, 94, 42]);
+  };
+
   push(project.title.toUpperCase(), true, 16, [45, 122, 79]);
-  push(`STATISTICS · ${section.toUpperCase()} · ${exportAuthor(project) || 'FLEXDrafts'}`, false, 9.5, [100, 110, 105]);
-  y += 10;
-  push(`Characters: ${stats.characterCount} | Locations: ${stats.scriptLocationCount} | Scenes: ${stats.sceneCount} | Shots: ${stats.shotCount}`);
-  push(`Dialogue lines: ${stats.dialogueCount} | Words: ${stats.totalWordCount} | Pages: ${stats.pageCount} | Est. runtime: ${formatRuntime(stats.estimatedRuntimeSeconds)}`);
-  push(`Storyboard panels: ${stats.panelCount} | Saved Art: ${stats.panelsWithArtCount} | Completed: ${stats.completedPanelCount} | Runtime: ${formatRuntime(stats.panelDurationTotalSec)}`);
-  y += 10;
-  push('DIALOGUE BY CHARACTER', true, 11, [194, 94, 42]);
-  stats.dialoguesPerCharacter.forEach((c) => push(`${c.name}: ${c.lineCount} lines (${Math.round(c.share * 100)}%)`));
-  y += 8;
-  push('CHARACTER MENTIONS (ACTION & DIALOGUE)', true, 11, [194, 94, 42]);
-  stats.characterMentions.forEach((m) => {
-    push(`${m.name}: ${m.totalCount} total (${m.actionCount} act · ${m.dialogueCount} dia)`, true, 10);
-    m.lines.slice(0, 12).forEach((l) => push(`  [${l.type === 'ACTION' ? 'ACT' : 'DIA'}] ${l.sceneNumber ? `Sc.${l.sceneNumber} ` : ''}${l.text}`, false, 9));
+  push(`STATISTICS · ${exportAuthor(project) || 'FLEXDrafts'}`, false, 9.5, [100, 110, 105]);
+  y += 6;
+
+  heading('Production snapshot');
+  push(`Scenes: ${stats.sceneCount} | Shots: ${stats.shotCount} | Panels: ${stats.panelCount} | Pages: ${stats.pageCount}`);
+  push(
+    `Characters: ${stats.characterCount} (${stats.speakingCharacterCount} speaking) | Dialogue lines: ${stats.dialogueCount}`
+  );
+  push(`Locations in script: ${stats.scriptLocationCount} | Locations in Kit: ${stats.kitLocationCount}`);
+
+  heading('Runtime & pacing');
+  push(
+    `Script estimate: ${stats.pageCount > 0 ? `${stats.scriptRuntimeMinutes} min (${stats.pageCount} pages)` : 'no script yet'}`
+  );
+  push(
+    `Storyboard total: ${formatRuntime(stats.storyboardRuntimeSeconds)} (${stats.panelCount} panels) | Average per panel: ${stats.panelDurationAvgSec}s`
+  );
+
+  heading('Script — element breakdown');
+  push(ELEMENT_TYPES.map((t) => `${t.label}: ${stats.elementCounts[t.value] ?? 0}`).join(' | '));
+
+  heading('Dialogue by character');
+  if (stats.dialoguesPerCharacter.length === 0) {
+    push('No dialogue written yet.', false, 10, [145, 145, 145]);
+  } else {
+    stats.dialoguesPerCharacter.forEach((c) => push(`${c.name}: ${c.lineCount} lines (${Math.round(c.share * 100)}%)`));
+  }
+
+  heading('Locations in script');
+  if (stats.scenesPerLocation.length === 0) {
+    push('No scene headings yet.', false, 10, [145, 145, 145]);
+  } else {
+    stats.scenesPerLocation.forEach((l) => push(`${l.name}: ${l.count} scene${l.count === 1 ? '' : 's'}`));
+  }
+
+  heading('Character appearances (action & dialogue)');
+  if (stats.characterMentions.length === 0) {
+    push('No character mentions in action or dialogue yet.', false, 10, [145, 145, 145]);
+  } else {
+    stats.characterMentions.forEach((m) => {
+      push(`${m.name}: ${m.totalCount} total (${m.actionCount} act · ${m.dialogueCount} dia)`, true, 10);
+      m.lines.slice(0, 12).forEach((l) => push(`  [${l.type === 'ACTION' ? 'ACT' : 'DIA'}] ${l.sceneNumber ? `Sc.${l.sceneNumber} ` : ''}${l.text}`, false, 9));
+    });
+  }
+
+  heading('Storyboard & camera');
+  push(`Completed: ${stats.completedPanelCount} of ${stats.panelCount} | Saved art: ${stats.panelsWithArtCount} of ${stats.panelCount}`);
+  push(`Shot types: ${stats.panelShotTypes.map((e) => `${e.name} ×${e.count}`).join(' · ') || 'no panels yet'}`);
+  push(`Camera movements: ${stats.panelMovements.map((e) => `${e.name} ×${e.count}`).join(' · ') || 'no panels yet'}`);
+
+  heading('Shots — coverage');
+  push(`With dialogue: ${stats.shots.filter((s) => s.dialogueCount > 0).length} of ${stats.shotCount}`);
+  push(`Locations covered: ${stats.shotsPerLocation.length} of ${stats.scriptLocationCount}`);
+
+  heading('Shots by location');
+  if (stats.shotsPerLocation.length === 0) {
+    push('No shots yet.', false, 10, [145, 145, 145]);
+  } else {
+    stats.shotsPerLocation.forEach((e) => push(`${e.name}: ${e.count} shots`));
+  }
+
+  const byScene = new Map<string, number>();
+  stats.shots.forEach((s) => {
+    const key = s.sceneHeading || 'Not inside a scene yet';
+    byScene.set(key, (byScene.get(key) ?? 0) + 1);
   });
-  doc.save(`${safeFileBase(project.title)}_stats_${section.toLowerCase()}.pdf`);
+  heading('Shots by scene');
+  if (byScene.size === 0) {
+    push('No shots yet.', false, 10, [145, 145, 145]);
+  } else {
+    Array.from(byScene.entries())
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([name, count]) => push(`${name}: ${count} shot${count === 1 ? '' : 's'}`));
+  }
+
+  const bySpeaker = new Map<string, number>();
+  stats.shots.forEach((s) => s.speakers.forEach((sp) => bySpeaker.set(sp.name, (bySpeaker.get(sp.name) ?? 0) + sp.dialogueCount)));
+  heading('Characters under shots');
+  if (bySpeaker.size === 0) {
+    push('No dialogue under any shot yet.', false, 10, [145, 145, 145]);
+  } else {
+    Array.from(bySpeaker.entries())
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([name, count]) => push(`${name}: ${count} line${count === 1 ? '' : 's'}`));
+  }
+
+  doc.save(`${safeFileBase(project.title)}_stats.pdf`);
 }
 
 export function exportShotsPdf(project: Project, elements: ScriptElement[]) {

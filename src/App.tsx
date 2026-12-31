@@ -9,6 +9,7 @@ import {
   FileText,
   Film,
   LayoutGrid,
+  Pencil,
   Settings,
 } from 'lucide-react';
 import {
@@ -51,6 +52,7 @@ import { ShotsPage } from './pages/ShotsPage';
 import { StatsPage } from './pages/StatsPage';
 import { ScreenplayCanvasPage } from './pages/ScreenplayCanvasPage';
 import { KitPage } from './pages/KitPage';
+import { ProjectDetailsModal } from './components/ProjectDetailsModal';
 
 const NAV_TABS: Array<{ key: WorkspaceTab; label: string; icon: React.ReactNode }> = [
   { key: 'WRITE', label: 'Write', icon: <FileText size={18} /> },
@@ -80,6 +82,8 @@ export const App: React.FC = () => {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('WRITE');
   const [showSettings, setShowSettings] = useState(false);
+  /** Non-null while the "Project details" modal is open (from the list or the workspace). */
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState('Saved locally');
   const [toast, setToast] = useState<string | null>(null);
@@ -275,6 +279,23 @@ export const App: React.FC = () => {
     if (activeProjectId === id) setActiveProjectId(null);
     if (user && cloudConfigured) void apiDeleteProject(id);
     showToast('Project deleted');
+  };
+
+  /**
+   * Saves edited project details (title, format, aspect ratio, author, genre, team) so projects
+   * created before these credits existed can be filled in later.
+   */
+  const handleUpdateProject = (id: string, patch: Partial<Project>) => {
+    const now = Date.now();
+    const next: WorkspaceSnapshot = {
+      ...workspace,
+      projects: workspace.projects.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: now } : p)),
+    };
+    setEditingProject(null);
+    setWorkspace(next);
+    saveCachedWorkspace(cacheKey, next);
+    if (user && cloudConfigured) scheduleCloudSync(id, next);
+    showToast('Project details saved');
   };
 
   const touchProject = (snap: WorkspaceSnapshot, projectId: string): WorkspaceSnapshot => ({
@@ -485,9 +506,17 @@ export const App: React.FC = () => {
           onOpenProject={(id) => { setActiveProjectId(id); setActiveTab('WRITE'); }}
           onCreateProject={handleCreateProject}
           onDeleteProject={handleDeleteProject}
+          onEditProject={setEditingProject}
           onOpenSettings={() => setShowSettings(true)}
           onSignOut={handleSignOut}
         />
+        {editingProject && (
+          <ProjectDetailsModal
+            project={editingProject}
+            onSave={(patch) => handleUpdateProject(editingProject.id, patch)}
+            onClose={() => setEditingProject(null)}
+          />
+        )}
         {toast && <div className="toast">{toast}</div>}
       </>
     );
@@ -508,6 +537,9 @@ export const App: React.FC = () => {
         <span title={syncStatus} style={{ display: 'inline-flex', alignItems: 'center', color: user ? 'var(--primary)' : 'var(--text-muted)' }}>
           {user ? <Cloud size={17} /> : <CloudOff size={17} />}
         </span>
+        <button className="icon-btn" onClick={() => setEditingProject(activeProject)} title="Edit project details">
+          <Pencil size={18} />
+        </button>
         <button className="icon-btn" onClick={() => setShowSettings(true)} title="Settings">
           <Settings size={19} />
         </button>
@@ -590,6 +622,13 @@ export const App: React.FC = () => {
         </nav>
       </div>
 
+      {editingProject && (
+        <ProjectDetailsModal
+          project={editingProject}
+          onSave={(patch) => handleUpdateProject(editingProject.id, patch)}
+          onClose={() => setEditingProject(null)}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

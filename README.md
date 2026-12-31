@@ -5,7 +5,7 @@ Responsive Progressive Web App for **iPhone, Android, Tablet, and Desktop**, bui
 ## Architecture: Hybrid Storage & Security
 
 - **Authentication (Cloudflare D1 via Pages Functions):**
-  - Every user signs up with a unique username (3–32 chars, case-insensitive) and password (min 6 chars).
+  - Every user signs up with a unique username (3–32 chars, case-insensitive), their full name (prefilled as author on exports), and password (min 6 chars).
   - Passwords are hashed server-side using **PBKDF2-SHA256 (100,000 iterations)** with a unique random salt and timing-safe comparison.
   - Sessions use random SHA-256–hashed tokens stored in D1 with `HttpOnly; SameSite=Lax; Secure` cookies.
 - **Automatic Private Cloud Sync (Cloudflare D1 + R2):**
@@ -18,7 +18,8 @@ Responsive Progressive Web App for **iPhone, Android, Tablet, and Desktop**, bui
 - **Write:** Color-coded editor across Light, Dark, and Sepia themes; bold uppercase centered character cues; balanced centered *italic* dialogue; right-aligned shots/transitions; auto-title-case & bold character mentions; smart Enter progression; undo/redo; tagging; copy with tags; colored Screenplay PDF export.
 - **Board:** Responsive grid, Sync Scenes, `+ Panel`, reorder, HTML5 sketchpad (pen, eraser, stroke width, undo, clear, save PNG to local media), local gallery/camera upload, shot/movement/duration/done/notes, fullscreen Animatic player, Storyboard PDF export.
 - **Shots:** Expandable shot breakdown + Shots PDF export.
-- **Stats:** Overview, Script (color-coded breakdown + expandable Character Mentions), pure Storyboard stats, Shots stats, PDF exports.
+- **Stats:** One scrollable page of de-duplicated statistics in five sections — **Production snapshot** tiles, **Runtime & pacing**, **Script** (element breakdown, dialogue by character, locations, character appearances), **Storyboard & camera** (progress, shot types, camera movements) and **Shots** (coverage, shots by location/scene, characters under shots) — with a single full-page PDF export.
+- **Project details editing:** New Project asks for **Project name, Author, Genre and Team**; edit them any time via the pencil button on a project card or workspace top bar (also editor format and aspect ratio), so older projects can gain their credits.
 - **Screenplay (Node Canvas):** DaVinci Resolve–style open dotted canvas right before Kit; pinch/wheel zoom, pan, free node positioning, drag-onto-card sequence swap keeping arrows wired, minimal card face (`#` + Shot + Location), tap for full details modal.
 - **Kit:** Cast & Locations manager (local photos + Table Read voice picker), Breakdown report, browser TTS Table Read, and Export/Import hub (`.pdf`, `.fdx`, `.txt`, `.flexdraft`, `FLEXDraft-Media.zip`).
 - **Settings:** Theme, font size slider with live Courier Prime preview, dedicated local media folder picker, Account & Cloud Sync status, Full Backup/Restore `.zip`.
