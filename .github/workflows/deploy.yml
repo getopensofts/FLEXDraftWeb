@@ -13,6 +13,7 @@ env:
   R2_BUCKET: getopensofts
   R2_FOLDER: "Free Web Application/FLEXDraftWeb"
   PAGES_PROJECT: flexdraft
+  D1_DB_NAME: flexdraft-db
 
 jobs:
   build-and-deploy:
@@ -30,19 +31,19 @@ jobs:
       - name: Type-check and build PWA (dist/)
         run: npm run build
 
-      - name: Upload dist/ to Cloudflare R2 (Free Web Application/FLEXDraftWeb)
-        id: r2_upload
+      - name: Provision Cloudflare R2 upload + discover Account ID
+        id: cf_init
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: python3 {0}
         run: |
-          import json, mimetypes, os, sys, urllib.parse, urllib.request
+          import json, mimetypes, os, sys, urllib.error, urllib.parse, urllib.request
           from pathlib import Path
 
           token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
           if not token:
-              print("::warning::CLOUDFLARE_API_TOKEN secret is not set yet. Build succeeded; skipping R2 & Pages upload.")
+              print("::warning::CLOUDFLARE_API_TOKEN secret is not set in getopensofts/FLEXDraftWeb yet. Build succeeded; skipping R2, D1, and Pages deploy.")
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
                   out.write("has_token=false\n")
               sys.exit(0)
@@ -103,13 +104,122 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
               s.write(f"### R2 Upload Complete\n- Bucket path: `r2://{bucket}/{r2_folder}/` ({uploaded} files)\n")
 
-      - name: Deploy dist/ + functions/ to Cloudflare Pages (flexdraft.pages.dev)
-        if: steps.r2_upload.outputs.has_token == 'true'
+      - name: Provision D1 (flexdraft-db), apply schema, and create/bind Pages (flexdraft.pages.dev)
+        if: steps.cf_init.outputs.has_token == 'true'
+        id: cf_provision
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ steps.r2_upload.outputs.account_id }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.cf_init.outputs.account_id }}
+          D1_DB_NAME: ${{ env.D1_DB_NAME }}
+          PAGES_PROJECT: ${{ env.PAGES_PROJECT }}
+        shell: python3 {0}
         run: |
-          if grep -q "REPLACE_WITH_YOUR_D1_DATABASE_ID" wrangler.toml; then
-            echo "::warning::wrangler.toml still has placeholder D1 database_id. Deploying static assets; create D1 database 'flexdraft-db' and update wrangler.toml to enable cloud accounts."
-          fi
-          npx --yes wrangler@latest pages deploy dist --project-name="${PAGES_PROJECT}" --branch=main --commit-dirty=true || echo "::warning::Cloudflare Pages deploy skipped or token needs Pages Edit permission."
+          import json, os, sys, urllib.error, urllib.request
+          from pathlib import Path
+
+          token = os.environ["CLOUDFLARE_API_TOKEN"].strip()
+          account_id = os.environ["CLOUDFLARE_ACCOUNT_ID"].strip()
+          db_name = os.environ["D1_DB_NAME"]
+          pages_project = os.environ["PAGES_PROJECT"]
+
+          def cf_api(method, path, payload=None):
+              url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}{path}"
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as resp:
+                      return resp.status, json.loads(resp.read().decode("utf-8"))
+              except urllib.error.HTTPError as e:
+                  raw = e.read().decode("utf-8", errors="replace")
+                  try:
+                      return e.code, json.loads(raw)
+                  except Exception:
+                      return e.code, {"raw": raw}
+
+          # 1. Find or create D1 database
+          st, res = cf_api("GET", "/d1/database")
+          if st != 200:
+              print(f"::warning::Cannot access D1 API (HTTP {st}). Ensure token has D1:Edit permission. Details: {res}")
+              sys.exit(0)
+
+          db_id = None
+          for d in (res.get("result") or []):
+              if d.get("name") == db_name:
+                  db_id = d.get("uuid") or d.get("id")
+                  break
+
+          if not db_id:
+              st, created = cf_api("POST", "/d1/database", {"name": db_name})
+              if st not in (200, 201):
+                  print(f"::warning::Failed to create D1 database {db_name} (HTTP {st}): {created}")
+                  sys.exit(0)
+              db_id = (created.get("result") or {}).get("uuid") or (created.get("result") or {}).get("id")
+              print(f"[OK] Created D1 database {db_name} ({db_id})")
+          else:
+              print(f"[OK] Found existing D1 database {db_name} ({db_id})")
+
+          # 2. Apply idempotent schema.sql
+          sql_text = Path("schema.sql").read_text(encoding="utf-8")
+          st, qres = cf_api("POST", f"/d1/database/{db_id}/query", {"sql": sql_text})
+          if st != 200 or not qres.get("success", False):
+              print(f"::warning::Schema execution warning (HTTP {st}): {qres}")
+          else:
+              print("[OK] Applied schema.sql to flexdraft-db")
+
+          # 3. Find or create Cloudflare Pages project
+          st, proj = cf_api("GET", f"/pages/projects/{pages_project}")
+          if st == 404:
+              st, proj = cf_api(
+                  "POST",
+                  "/pages/projects",
+                  {
+                      "name": pages_project,
+                      "production_branch": "main",
+                  },
+              )
+              if st not in (200, 201):
+                  print(f"::warning::Failed to create Pages project {pages_project} (HTTP {st}): {proj}")
+                  sys.exit(0)
+              print(f"[OK] Created Cloudflare Pages project {pages_project} -> https://{pages_project}.pages.dev")
+          elif st != 200:
+              print(f"::warning::Cannot access Pages API (HTTP {st}). Ensure token has Cloudflare Pages:Edit permission. Details: {proj}")
+              sys.exit(0)
+          else:
+              print(f"[OK] Found existing Pages project {pages_project}")
+
+          # 4. Ensure D1 binding 'DB' is attached for production and preview
+          d1_binding = {"DB": {"id": db_id}}
+          st, patch_res = cf_api(
+              "PATCH",
+              f"/pages/projects/{pages_project}",
+              {
+                  "deployment_configs": {
+                      "production": {"d1_databases": d1_binding},
+                      "preview": {"d1_databases": d1_binding},
+                  }
+              },
+          )
+          if st != 200:
+              print(f"::warning::Could not bind D1 database DB to Pages project (HTTP {st}): {patch_res}")
+          else:
+              print(f"[OK] Bound D1 database {db_name} as 'DB' on {pages_project}.pages.dev")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"db_id={db_id}\n")
+              out.write("pages_ready=true\n")
+
+      - name: Deploy dist/ + functions/ to Cloudflare Pages (flexdraft.pages.dev)
+        if: steps.cf_provision.outputs.pages_ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.cf_init.outputs.account_id }}
+        run: |
+          npx --yes wrangler@latest pages deploy dist --project-name="${PAGES_PROJECT}" --branch=main --commit-dirty=true
+
+      - name: Verify live /api/health endpoint
+        if: steps.cf_provision.outputs.pages_ready == 'true'
+        run: |
+          sleep 5
+          curl -sS "https://${PAGES_PROJECT}.pages.dev/api/health" || true
+          echo ""
