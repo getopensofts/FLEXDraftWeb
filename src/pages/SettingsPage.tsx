@@ -72,9 +72,14 @@ export const SettingsPage: React.FC<Props> = ({
 
   const saveFullName = async () => {
     if (!user || savingName) return;
+    const cleanName = fullName.trim();
+    if (!cleanName) {
+      onToast('Please enter your full name.');
+      return;
+    }
     setSavingName(true);
     try {
-      const updated = await apiUpdateFullName(fullName);
+      const updated = await apiUpdateFullName(cleanName);
       onUserUpdated(updated);
       onToast('Full name saved — it will appear on your exports.');
     } catch (err) {
@@ -154,6 +159,7 @@ export const SettingsPage: React.FC<Props> = ({
                       className="input"
                       placeholder="e.g. Alex Rivera"
                       value={fullName}
+                      maxLength={80}
                       onChange={(e) => setFullName(e.target.value)}
                       autoComplete="name"
                     />
@@ -161,7 +167,7 @@ export const SettingsPage: React.FC<Props> = ({
                   <button
                     className="btn btn-primary btn-sm"
                     onClick={saveFullName}
-                    disabled={savingName || fullName.trim() === (user.fullName ?? '').trim()}
+                    disabled={savingName || !fullName.trim() || fullName.trim() === (user.fullName ?? '').trim()}
                   >
                     {savingName ? 'Saving…' : 'Save Full Name'}
                   </button>

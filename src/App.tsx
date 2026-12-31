@@ -26,6 +26,7 @@ import {
   WorkspaceTab,
   formatProjectLabel,
   formatRatioLabel,
+  isLegacyAuthor,
   normalizeProject,
 } from './types/models';
 import { applyThemeCssVars } from './lib/theme';
@@ -226,6 +227,35 @@ export const App: React.FC = () => {
     setWorkspace(emptyWorkspace());
     showToast('Signed out');
   };
+
+  /** Updates the signed-in user's full name and migrates any legacy author credits. */
+  const handleUserUpdated = useCallback(
+    (updated: AuthUser) => {
+      setUser(updated);
+      const owner = (updated.fullName ?? '').trim();
+      if (!owner) return;
+      const current = workspaceRef.current;
+      const migratedIds: string[] = [];
+      const now = Date.now();
+      const projects = current.projects.map((project) => {
+        if (!isLegacyAuthor(project.authorName)) return project;
+        migratedIds.push(project.id);
+        return { ...project, authorName: owner, updatedAt: now };
+      });
+      if (migratedIds.length === 0) return;
+      const next: WorkspaceSnapshot = { ...current, projects };
+      setWorkspace(next);
+      saveCachedWorkspace(updated.id, next);
+      if (cloudConfigured) {
+        migratedIds.forEach((id) => {
+          void apiSyncProject(id, next).catch(() => {
+            showToast('Full name saved — credit sync will retry on next save.');
+          });
+        });
+      }
+    },
+    [cloudConfigured, showToast]
+  );
 
   const handleCreateProject = (
     title: string,
@@ -573,7 +603,7 @@ export const App: React.FC = () => {
           snapshot={workspace}
           onChangeSettings={setSettings}
           onRestoreWorkspace={handleRestoreWorkspace}
-          onUserUpdated={setUser}
+          onUserUpdated={handleUserUpdated}
           onSignOut={handleSignOut}
           onBack={() => setShowSettings(false)}
           onToast={showToast}

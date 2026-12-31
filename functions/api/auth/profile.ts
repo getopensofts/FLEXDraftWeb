@@ -17,6 +17,9 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   }
 
   const fullName = (body.fullName ?? '').trim().slice(0, 80);
+  if (!fullName) {
+    return jsonResponse({ error: 'Full name cannot be empty.' }, 400);
+  }
 
   await env.DB
     .prepare('UPDATE users SET full_name = ? WHERE id = ?')
