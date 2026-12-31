@@ -1,15 +1,14 @@
 import {
   Env,
-  SESSION_COOKIE,
   clearSessionCookieHeader,
-  getCookie,
+  extractSessionToken,
   jsonResponse,
   sha256Hex,
 } from '../../_lib/auth';
 
 export const onRequestPost = async ({ request, env }: { request: Request; env: Env }) => {
   if (env.DB) {
-    const token = getCookie(request, SESSION_COOKIE);
+    const token = extractSessionToken(request);
     if (token) {
       const tokenHash = await sha256Hex(token);
       await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();

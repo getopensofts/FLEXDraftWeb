@@ -52,7 +52,7 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
 
   const token = await createSession(env.DB, userId);
   return jsonResponse(
-    { user: { id: userId, username, createdAt: now } },
+    { user: { id: userId, username, createdAt: now }, token },
     201,
     { 'Set-Cookie': sessionCookieHeader(token, request.url) }
   );

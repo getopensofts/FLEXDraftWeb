@@ -127,8 +127,17 @@ export async function createSession(db: D1Database, userId: string): Promise<str
   return rawToken;
 }
 
+export function extractSessionToken(request: Request): string | null {
+  const auth = request.headers.get('Authorization');
+  if (auth && auth.toLowerCase().startsWith('bearer ')) {
+    const t = auth.slice(7).trim();
+    if (t) return t;
+  }
+  return getCookie(request, SESSION_COOKIE);
+}
+
 export async function getAuthUser(request: Request, db: D1Database): Promise<AuthUser | null> {
-  const rawToken = getCookie(request, SESSION_COOKIE);
+  const rawToken = extractSessionToken(request);
   if (!rawToken) return null;
   const tokenHash = await sha256Hex(rawToken);
   const now = Date.now();
