@@ -362,18 +362,15 @@ button {
   outline: none;
   resize: none;
   overflow: hidden;
-  padding: 4px 6px;
+  display: block;
+  padding: 4px 0;
   line-height: 1.4;
-  font-family: 'CourierPrime', 'Courier New', monospace;
+  font-family: 'CourierPrime', 'Courier New', 'Courier', monospace;
 }
-.editor-dialogue-wrap {
-  width: 66%;
-  margin: 0 auto;
-}
-@media (max-width: 520px) {
-  .editor-dialogue-wrap {
-    width: 78%;
-  }
+.editor-content {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .editor-bottom-bar {

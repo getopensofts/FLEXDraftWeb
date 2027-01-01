@@ -175,9 +175,9 @@ export function renumberScenes(elements: ScriptElement[]): ScriptElement[] {
 
 export function nextElementType(type: ElementType): ElementType {
   switch (type) {
-    case 'SCENE_HEADING': return 'SHOT';
     case 'CHARACTER':
     case 'PARENTHETICAL': return 'DIALOGUE';
+    case 'SCENE_HEADING':
     case 'DIALOGUE':
     case 'ACTION':
     case 'SHOT': return 'ACTION';

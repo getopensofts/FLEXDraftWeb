@@ -47,6 +47,27 @@ const COLOR_VAR: Record<ElementType, string> = {
 
 const TIMES_OF_DAY = ['DAY', 'NIGHT', 'DAWN', 'DUSK', 'SUNSET', 'LATER', 'MOMENTS LATER', 'CONTINUOUS'];
 
+const ELEMENT_PADDING: Record<ElementType, { start: number; end: number }> = {
+  SCENE_HEADING: { start: 0, end: 0 },
+  SHOT: { start: 0, end: 0 },
+  ACTION: { start: 0, end: 0 },
+  DIALOGUE: { start: 48, end: 48 },
+  PARENTHETICAL: { start: 72, end: 64 },
+  CHARACTER: { start: 96, end: 24 },
+  TRANSITION: { start: 0, end: 0 },
+};
+
+const SCENE_START_RE = /^(INT\.|EXT\.|INT\/EXT\.|INT\.\/EXT\.)/i;
+const SHOT_START_RE = /^(wide|medium|close[- ]?up|extreme close[- ]?up|long|establishing|two|over[- ]the[- ]shoulder|pov|tracking|pan|tilt|zoom|dolly|drone|aerial|macro|cutaway|insert|full|medium wide|medium close[- ]?up|.*?)\s+shot\s*-/i;
+
+const detectActionAutoType = (raw: string): ElementType | null => {
+  const trimmedStart = raw.trimStart();
+  if (!trimmedStart) return null;
+  if (SCENE_START_RE.test(trimmedStart)) return 'SCENE_HEADING';
+  if (SHOT_START_RE.test(trimmedStart)) return 'SHOT';
+  return null;
+};
+
 export const WritePage: React.FC<Props> = ({
   project,
   elements,
@@ -107,24 +128,52 @@ export const WritePage: React.FC<Props> = ({
       return raw.toUpperCase();
     }
     if (type === 'PARENTHETICAL') {
-      return raw.replace(/[()]/g, '');
+      return raw.replace(/[()]/g, '').toLowerCase();
     }
     return raw;
   };
 
   const handleUpdateLine = (id: string, value: string) => {
     const clean = value.replace(/\n/g, ' ');
-    const next = sorted.map((el) => (el.id === id ? { ...el, content: formatLineContent(el.type, clean) } : el));
+    const current = sorted.find((el) => el.id === id);
+    if (!current) return;
+    let nextType = current.type;
+    let nextContent = formatLineContent(current.type, clean);
+    if (current.type === 'ACTION') {
+      const detected = detectActionAutoType(nextContent);
+      if (detected) {
+        nextType = detected;
+        nextContent = nextContent.toUpperCase();
+      }
+    }
+    const next = sorted.map((el) =>
+      el.id === id ? { ...el, type: nextType, content: nextContent } : el
+    );
+    if (nextType !== current.type) {
+      // Keep the typed Action line as its own undo entry so Undo reverts the automatic
+      // type switch cleanly without losing the text.
+      const preConversion = renumberScenes(
+        sorted.map((el) => (el.id === id ? { ...el, type: current.type, content: formatLineContent(current.type, clean) } : el))
+      );
+      setUndoStack((prev) => [...prev.slice(-59), preConversion]);
+      setRedoStack([]);
+    }
     onChangeElements(renumberScenes(next));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, el: ScriptElement, idx: number) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      const nextType = el.type === 'SHOT' && !el.content.trim() ? 'ACTION' : nextElementType(el.type);
-      const base = el.type === 'SHOT' && !el.content.trim()
-        ? sorted.map((item) => (item.id === el.id ? { ...item, type: 'ACTION' as ElementType } : item))
-        : sorted;
+      const trimmed = el.content.trim();
+      const isCharacterCue = el.type === 'ACTION' && trimmed.length > 0 && knownChars.some((name) => name.toLowerCase() === trimmed.toLowerCase());
+      const isBlankShot = el.type === 'SHOT' && !trimmed;
+      const sourceType = isCharacterCue ? 'CHARACTER' : isBlankShot ? 'ACTION' : el.type;
+      const base = isCharacterCue
+        ? sorted.map((item) => (item.id === el.id ? { ...item, type: 'CHARACTER' as ElementType, content: trimmed.toUpperCase() } : item))
+        : isBlankShot
+          ? sorted.map((item) => (item.id === el.id ? { ...item, type: 'ACTION' as ElementType } : item))
+          : sorted;
+      const nextType = nextElementType(sourceType);
       const newId = crypto.randomUUID();
       const copy = [...base];
       copy.splice(idx + 1, 0, {
@@ -182,10 +231,10 @@ export const WritePage: React.FC<Props> = ({
     const isChar = el.type === 'CHARACTER';
     const isDialogue = el.type === 'DIALOGUE';
     const isBold = el.type === 'SCENE_HEADING' || el.type === 'SHOT' || isChar;
-    const content = el.type === 'PARENTHETICAL' ? `(${el.content})` : el.content;
-    if (!content) {
+    if (!el.content) {
       return <span style={{ opacity: 0.42, color }}>{elementMeta(el.type).hint}</span>;
     }
+    const content = el.type === 'PARENTHETICAL' ? `(${el.content.toLowerCase()})` : el.content;
     if ((el.type === 'ACTION' || isDialogue) && knownChars.length > 0) {
       const matches = findCharacterMatches(content, knownChars);
       if (matches.length > 0) {
@@ -241,11 +290,11 @@ export const WritePage: React.FC<Props> = ({
           {sorted.map((el, idx) => {
             const isFocused = el.id === focusedId;
             const color = COLOR_VAR[el.type];
-            const isCentered = el.type === 'CHARACTER' || el.type === 'PARENTHETICAL' || el.type === 'DIALOGUE';
-            const isRight = el.type === 'SHOT' || el.type === 'TRANSITION';
-            const align = isCentered ? 'center' : isRight ? 'right' : 'left';
+            const align = el.type === 'TRANSITION' ? 'right' : 'left';
             const isDialogue = el.type === 'DIALOGUE';
             const isParen = el.type === 'PARENTHETICAL';
+            const padding = ELEMENT_PADDING[el.type];
+            const displayValue = isParen ? el.content.toLowerCase() : el.content;
             const label = el.type === 'SCENE_HEADING' ? (el.sceneNumber ? `S${el.sceneNumber}` : 'SCN') : elementMeta(el.type).gutter;
 
             return (
@@ -277,19 +326,77 @@ export const WritePage: React.FC<Props> = ({
                 </button>
 
                 <div
-                  className={isDialogue || isParen ? 'editor-dialogue-wrap' : undefined}
-                  style={{ flex: isDialogue || isParen ? undefined : 1, minWidth: 0, cursor: 'text' }}
+                  className="editor-content"
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    cursor: 'text',
+                    boxSizing: 'border-box',
+                    paddingLeft: padding.start,
+                    paddingRight: padding.end,
+                    textAlign: align,
+                  }}
                   onClick={() => {
                     setFocusedId(el.id);
                     requestAnimationFrame(() => inputRefs.current[el.id]?.focus());
                   }}
                 >
-                  {isFocused ? (
+                  {isFocused && (el.type === 'ACTION' || isDialogue) ? (
+                    <div className="editor-input-wrap" style={{ position: 'relative', width: '100%' }}>
+                      <div
+                        aria-hidden="true"
+                        className="script-font editor-input-mirror"
+                        style={{
+                          padding: '4px 0',
+                          minHeight: fontSize * 1.6,
+                          fontSize,
+                          lineHeight: 1.4,
+                          textAlign: align,
+                          fontWeight: 400,
+                          fontStyle: isDialogue ? 'italic' : 'normal',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {renderHighlighted(el)}
+                      </div>
+                      <textarea
+                        ref={(node) => { inputRefs.current[el.id] = node; }}
+                        className="editor-line-input script-font"
+                        rows={1}
+                        value={displayValue}
+                        spellCheck={false}
+                        onFocus={() => setFocusedId(el.id)}
+                        onChange={(e) => handleUpdateLine(el.id, e.target.value)}
+                        onKeyDown={(e) => handleKeyDown(e, el, idx)}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          width: '100%',
+                          height: '100%',
+                          boxSizing: 'border-box',
+                          margin: 0,
+                          padding: '4px 0',
+                          fontSize,
+                          lineHeight: 1.4,
+                          color: 'transparent',
+                          WebkitTextFillColor: 'transparent',
+                          caretColor: color,
+                          textAlign: align,
+                          fontWeight: 400,
+                          fontStyle: isDialogue ? 'italic' : 'normal',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                        }}
+                      />
+                    </div>
+                  ) : isFocused ? (
                     <textarea
                       ref={(node) => { inputRefs.current[el.id] = node; }}
-                      className="editor-line-input"
-                      rows={Math.max(1, Math.ceil((el.content.length + 1) / (isDialogue ? 36 : 58)))}
-                      value={el.content}
+                      className="editor-line-input script-font"
+                      rows={Math.max(1, Math.ceil((el.content.length + 1) / 58))}
+                      value={displayValue}
                       placeholder={elementMeta(el.type).hint}
                       onFocus={() => setFocusedId(el.id)}
                       onChange={(e) => handleUpdateLine(el.id, e.target.value)}
@@ -307,7 +414,7 @@ export const WritePage: React.FC<Props> = ({
                     <div
                       className="script-font"
                       style={{
-                        padding: '4px 6px',
+                        padding: '4px 0',
                         minHeight: fontSize * 1.6,
                         fontSize,
                         lineHeight: 1.4,
