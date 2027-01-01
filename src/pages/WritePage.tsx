@@ -352,10 +352,15 @@ export const WritePage: React.FC<Props> = ({
                         aria-hidden="true"
                         className="script-font editor-input-mirror"
                         style={{
+                          boxSizing: 'border-box',
+                          width: '100%',
                           padding: '4px 0',
                           minHeight: fontSize * 1.6,
                           fontSize,
                           lineHeight: 1.4,
+                          letterSpacing: 0,
+                          fontKerning: 'none',
+                          fontVariantLigatures: 'none',
                           textAlign: align,
                           fontWeight: 400,
                           fontStyle: isDialogue ? 'italic' : 'normal',
@@ -385,6 +390,9 @@ export const WritePage: React.FC<Props> = ({
                           padding: '4px 0',
                           fontSize,
                           lineHeight: 1.4,
+                          letterSpacing: 0,
+                          fontKerning: 'none',
+                          fontVariantLigatures: 'none',
                           color: 'transparent',
                           WebkitTextFillColor: 'transparent',
                           caretColor: color,
