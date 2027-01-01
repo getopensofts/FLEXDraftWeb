@@ -394,6 +394,104 @@ export function exportStatsPdf(
   doc.save(`${safeFileBase(project.title)}_stats.pdf`);
 }
 
+export function exportCharacterDialoguePdf(
+  project: Project,
+  character: {
+    name: string;
+    lineCount: number;
+    wordCount: number;
+    share: number;
+    lines: Array<{
+      sceneNumber: number | null;
+      sceneHeading: string | null;
+      parenthetical: string | null;
+      text: string;
+    }>;
+  }
+) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 48;
+  const maxW = pageW - margin * 2;
+  let y = 52;
+
+  const ensure = (h: number) => {
+    if (y + h > pageH - 48) {
+      doc.addPage();
+      y = 52;
+    }
+  };
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(18);
+  doc.setTextColor(27, 31, 59);
+  doc.text(project.title, margin, y, { maxWidth: maxW });
+  y += 20;
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(194, 94, 42);
+  doc.text(`DIALOGUE SIDES · ${character.name}`, margin, y);
+  y += 14;
+
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(95, 95, 95);
+  const author = exportAuthor(project);
+  const summary = `${character.lineCount} line${character.lineCount === 1 ? '' : 's'} · ${character.wordCount} word${character.wordCount === 1 ? '' : 's'} · ${Math.round(character.share * 100)}% of script`;
+  doc.text(author ? `${summary} · ${author}` : summary, margin, y, { maxWidth: maxW });
+  y += 18;
+
+  if (character.lines.length === 0) {
+    doc.setTextColor(145, 145, 145);
+    doc.text('No dialogue written yet.', margin, y);
+  } else {
+    let lastSceneKey = '__NONE__';
+    character.lines.forEach((line, idx) => {
+      const sceneKey = `${line.sceneNumber ?? ''}::${line.sceneHeading ?? ''}`;
+      if (sceneKey !== lastSceneKey) {
+        lastSceneKey = sceneKey;
+        ensure(32);
+        y += idx === 0 ? 4 : 10;
+        doc.setDrawColor(215, 215, 215);
+        doc.line(margin, y - 6, pageW - margin, y - 6);
+        doc.setFont('courier', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(70, 70, 70);
+        const label = line.sceneHeading
+          ? `${line.sceneNumber ? `SCENE ${line.sceneNumber} — ` : ''}${line.sceneHeading}`
+          : 'NOT INSIDE A SCENE YET';
+        const hLines = doc.splitTextToSize(label.toUpperCase(), maxW);
+        doc.text(hLines, margin, y + 4);
+        y += hLines.length * 13 + 6;
+      }
+
+      if (line.parenthetical) {
+        ensure(16);
+        doc.setFont('courier', 'italic');
+        doc.setFontSize(9.5);
+        doc.setTextColor(120, 120, 120);
+        const pLines = doc.splitTextToSize(`(${line.parenthetical})`, maxW - 18);
+        doc.text(pLines, margin + 18, y);
+        y += pLines.length * 12 + 1;
+      }
+
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(10.5);
+      doc.setTextColor(32, 32, 36);
+      const dLines = doc.splitTextToSize(`${idx + 1}. ${line.text}`, maxW - 12);
+      ensure(dLines.length * 13 + 8);
+      doc.text(dLines, margin + 12, y);
+      y += dLines.length * 13 + 6;
+    });
+  }
+
+  const safeTitle = safeFileBase(project.title);
+  const safeChar = safeFileBase(character.name);
+  doc.save(`${safeTitle}_dialogue_${safeChar}.pdf`);
+}
+
 export function exportShotsPdf(project: Project, elements: ScriptElement[]) {
   const stats = buildProjectStats(project, elements, [], []);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });

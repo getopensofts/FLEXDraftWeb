@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, FileDown } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileDown, X } from 'lucide-react';
 import { ELEMENT_TYPES, ElementType, ProductionEntity, Project, ScriptElement, StoryboardPanel } from '../types/models';
 import { buildProjectStats, formatRuntime, NameCount } from '../lib/domain';
-import { exportStatsPdf } from '../exporters/exporters';
+import { exportCharacterDialoguePdf, exportStatsPdf } from '../exporters/exporters';
 
 interface Props {
   project: Project;
@@ -29,7 +29,12 @@ const COLOR_VAR: Record<ElementType, string> = {
  */
 export const StatsPage: React.FC<Props> = ({ project, elements, panels, entities, onToast }) => {
   const [expandedMention, setExpandedMention] = useState<string | null>(null);
+  const [selectedCharName, setSelectedCharName] = useState<string | null>(null);
   const stats = useMemo(() => buildProjectStats(project, elements, panels, entities), [project, elements, panels, entities]);
+  const selectedChar = useMemo(
+    () => stats.dialoguesPerCharacter.find((c) => c.name === selectedCharName) ?? null,
+    [stats, selectedCharName]
+  );
 
   const shotsByScene = useMemo<NameCount[]>(() => {
     const counts = new Map<string, number>();
@@ -122,15 +127,31 @@ export const StatsPage: React.FC<Props> = ({ project, elements, panels, entities
           {stats.dialoguesPerCharacter.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No dialogue written yet.</div>
           ) : (
-            stats.dialoguesPerCharacter.map((c) => (
-              <StatBar
-                key={c.name}
-                label={c.name}
-                count={c.lineCount}
-                max={stats.dialoguesPerCharacter[0].lineCount}
-                text={`${c.lineCount} lines · ${Math.round(c.share * 100)}%`}
-              />
-            ))
+            <>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                Tap a character name to preview their dialogues and export PDF.
+              </div>
+              {stats.dialoguesPerCharacter.map((c) => (
+                <div
+                  key={c.name}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedCharName(c.name)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedCharName(c.name); } }}
+                  style={{ cursor: 'pointer', borderRadius: 8, padding: '2px 4px', margin: '0 -4px', display: 'flex', alignItems: 'center', gap: 4 }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <StatBar
+                      label={c.name}
+                      count={c.lineCount}
+                      max={stats.dialoguesPerCharacter[0].lineCount}
+                      text={`${c.lineCount} lines · ${Math.round(c.share * 100)}%`}
+                    />
+                  </div>
+                  <ChevronRight size={15} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                </div>
+              ))}
+            </>
           )}
         </div>
         <div className="card">
@@ -248,6 +269,68 @@ export const StatsPage: React.FC<Props> = ({ project, elements, panels, entities
           )}
         </div>
       </div>
+
+      {selectedChar && (
+        <div className="modal-backdrop" onClick={() => setSelectedCharName(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', maxHeight: '85dvh' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--el-character)' }}>{selectedChar.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {selectedChar.lineCount} line{selectedChar.lineCount === 1 ? '' : 's'} · {selectedChar.wordCount} word{selectedChar.wordCount === 1 ? '' : 's'} · {Math.round(selectedChar.share * 100)}% of script
+                </div>
+              </div>
+              <button className="icon-btn" onClick={() => setSelectedCharName(null)} aria-label="Close"><X size={18} /></button>
+            </div>
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 0' }}>
+              {selectedChar.lines.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>No dialogue lines found.</div>
+              ) : (
+                selectedChar.lines.map((line, i) => {
+                  const prev = i > 0 ? selectedChar.lines[i - 1] : null;
+                  const sceneKey = `${line.sceneNumber ?? ''}::${line.sceneHeading ?? ''}`;
+                  const prevKey = prev ? `${prev.sceneNumber ?? ''}::${prev.sceneHeading ?? ''}` : '__NONE__';
+                  const showScene = sceneKey !== prevKey;
+                  return (
+                    <React.Fragment key={i}>
+                      {showScene && (
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--el-scene)', borderTop: i > 0 ? '1px solid color-mix(in srgb, var(--outline) 40%, transparent)' : 'none', paddingTop: i > 0 ? 8 : 0 }}>
+                          {line.sceneHeading
+                            ? `${line.sceneNumber ? `SC.${line.sceneNumber} — ` : ''}${line.sceneHeading}`
+                            : 'NOT INSIDE A SCENE YET'}
+                        </div>
+                      )}
+                      <div style={{ paddingLeft: 8 }}>
+                        {line.parenthetical && (
+                          <div style={{ fontSize: 11, color: 'var(--el-paren)', fontStyle: 'italic' }}>
+                            ({line.parenthetical})
+                          </div>
+                        )}
+                        <div style={{ fontSize: 13, color: 'var(--el-dialogue)', fontStyle: 'italic', lineHeight: 1.4 }}>
+                          <span style={{ fontStyle: 'normal', fontWeight: 700, color: 'var(--text-muted)', marginRight: 6 }}>{i + 1}.</span>
+                          {line.text}
+                        </div>
+                      </div>
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 10, borderTop: '1px solid color-mix(in srgb, var(--outline) 40%, transparent)' }}>
+              <button className="btn btn-outline btn-sm" onClick={() => setSelectedCharName(null)}>Close</button>
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  exportCharacterDialoguePdf(project, selectedChar);
+                  onToast(`Exported ${selectedChar.name} dialogue PDF`);
+                }}
+              >
+                <FileDown size={14} /> Export PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

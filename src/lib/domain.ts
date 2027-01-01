@@ -435,7 +435,18 @@ export interface ProjectStats {
   storyboardRuntimeSeconds: number;
   estimatedRuntimeSeconds: number;
   elementCounts: Record<ElementType, number>;
-  dialoguesPerCharacter: Array<{ name: string; lineCount: number; wordCount: number; share: number }>;
+  dialoguesPerCharacter: Array<{
+    name: string;
+    lineCount: number;
+    wordCount: number;
+    share: number;
+    lines: Array<{
+      sceneNumber: number | null;
+      sceneHeading: string | null;
+      parenthetical: string | null;
+      text: string;
+    }>;
+  }>;
   characterMentions: CharacterMentionStat[];
   scenesPerLocation: NameCount[];
   panelCount: number;
@@ -473,26 +484,57 @@ export function buildProjectStats(
   sorted.forEach((e) => { elementCounts[e.type] = (elementCounts[e.type] ?? 0) + 1; });
 
   let speaker: string | null = null;
+  let currentSceneNumber: number | null = null;
+  let currentSceneHeading: string | null = null;
+  let currentParenthetical: string | null = null;
   let dialogueCount = 0;
   let dialogueWordCount = 0;
   let actionLineCount = 0;
   let totalWordCount = 0;
   const speakerLines = new Map<string, number>();
   const speakerWords = new Map<string, number>();
+  const speakerDialogueLines = new Map<string, Array<{
+    sceneNumber: number | null;
+    sceneHeading: string | null;
+    parenthetical: string | null;
+    text: string;
+  }>>();
 
   for (const el of sorted) {
     const content = el.content.trim();
     if (content) totalWordCount += countWords(content);
-    if (el.type === 'CHARACTER') speaker = content.toUpperCase() || null;
-    else if (el.type === 'DIALOGUE' && content) {
+    if (el.type === 'SCENE_HEADING') {
+      currentSceneNumber = el.sceneNumber ?? null;
+      currentSceneHeading = content || null;
+      speaker = null;
+      currentParenthetical = null;
+    } else if (el.type === 'CHARACTER') {
+      speaker = content.toUpperCase() || null;
+      currentParenthetical = null;
+    } else if (el.type === 'PARENTHETICAL') {
+      const cleaned = content.replace(/^[(\s]+|[)\s]+$/g, '');
+      currentParenthetical = cleaned || null;
+    } else if (el.type === 'DIALOGUE' && content) {
       const words = countWords(content);
       dialogueCount += 1;
       dialogueWordCount += words;
       const name = speaker || 'OTHER';
       speakerLines.set(name, (speakerLines.get(name) ?? 0) + 1);
       speakerWords.set(name, (speakerWords.get(name) ?? 0) + words);
+      const list = speakerDialogueLines.get(name) ?? [];
+      list.push({
+        sceneNumber: currentSceneNumber,
+        sceneHeading: currentSceneHeading,
+        parenthetical: currentParenthetical,
+        text: content,
+      });
+      speakerDialogueLines.set(name, list);
+      currentParenthetical = null;
     } else if (el.type === 'ACTION' && content) {
       actionLineCount += 1;
+      currentParenthetical = null;
+    } else {
+      currentParenthetical = null;
     }
   }
 
@@ -502,6 +544,7 @@ export function buildProjectStats(
       lineCount,
       wordCount: speakerWords.get(name) ?? 0,
       share: dialogueCount > 0 ? lineCount / dialogueCount : 0,
+      lines: speakerDialogueLines.get(name) ?? [],
     }))
     .sort((a, b) => b.lineCount - a.lineCount || a.name.localeCompare(b.name));
 
