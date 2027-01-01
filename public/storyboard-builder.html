@@ -13,7 +13,10 @@ h1{font-size:20px;margin:0 0 10px}
 .r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:600}
-#stage{display:block;box-sizing:border-box;width:100%;max-height:60vh;touch-action:none;background:var(--card);border:2px solid var(--ink)}
+#stageWrap{position:relative;width:100%;max-width:100%;margin:0 auto;box-sizing:border-box;background:var(--card);border:2px solid var(--ink);overflow:hidden;touch-action:none}
+#stageWrap::before{content:"";display:block;padding-top:var(--ratio-pct,56.25%)}
+#stageWrap.pen{border-color:color-mix(in srgb,var(--ink) 30%,transparent)}
+#stage{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none;background:var(--card)}
 svg g{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ink{pointer-events:none}
 #stage .sel{stroke:var(--acc)}
@@ -69,7 +72,7 @@ button:disabled{opacity:.45}
 <div class="nav" id="appActions"><button id="close">Close</button><button id="save">Save</button></div>
 <div class="nav"><button id="prev">Previous</button><b id="num"></b><button id="next">Next</button></div>
 <div class="nav"><button id="undo">Undo</button><button id="delb" data-a="del">Delete</button><button id="redo">Redo</button></div>
-<svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Storyboard frame"></svg>
+<div id="stageWrap"><svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Storyboard frame"></svg></div>
 <input id="note" placeholder="Shot note, e.g. MEDIUM - TEACHER" aria-label="Shot note">
 <div class="nav"><button id="cfrom">Copy from previous</button><button id="cto">Copy to next</button><button id="clear">Clear frame</button></div>
 <div class="seg"><button id="mAdd" aria-pressed="true">Add</button><button id="mEdit" aria-pressed="false">Edit</button><button id="draw" aria-pressed="false">Draw</button></div>
@@ -134,6 +137,7 @@ $('#vX').textContent='—';$('#vY').textContent='—';$('#vS').textContent='—'
 function draw(){
 if(!frames.length)return;
 const[w,h]=size();st.setAttribute('viewBox','0 0 '+w+' '+h);$('#ratio').value=ratio;
+const sw=$('#stageWrap');if(sw){sw.style.setProperty('--ratio-pct',((h/w)*100)+'%');sw.style.maxWidth=h>w?'260px':'100%'}
 st.innerHTML=items.map((o,i)=>'<g data-i="'+i+'" class="'+(i===sel?'sel':'')+'" transform="translate('+o.x+' '+o.y+') rotate('+(o.r||0)+') scale('+o.s*(o.f||1)+' '+o.s*(o.v||1)+')">'+get(o).replace(/\/>/g,' vector-effect="non-scaling-stroke"/>')+'<rect x="'+-(o.w||80)/2+'" y="'+-(o.h||90)/2+'" width="'+(o.w||80)+'" height="'+(o.h||90)+'" fill="transparent" stroke="none"/></g>').join('')+items.map(o=>o.label?'<text x="'+o.x+'" y="'+Math.max(18,o.y-58*o.s)+'">'+esc(o.label)+'</text>':'').join('');
 if(pen&&(strokes.length||line))preview();
 $('#bar').innerHTML=items.map((o,i)=>'<button data-i="'+i+'" aria-pressed="'+(i===sel)+'">'+(i+1)+'. '+esc(o.label||o.t||o.n||(o.kind==='stroke'||o.d?'Drawing':'Item'))+'</button>').join('');
@@ -362,7 +366,7 @@ function finish(){
 if(!pen)return;
 if(line&&line.length){const s=analyzeStroke(line,strokes);if(s)strokes.push(s);line=null}
 pen=false;$('#draw').setAttribute('aria-pressed',false);$('#draw').textContent='Draw';
-$('#stage').classList.remove('pen');
+$('#stage').classList.remove('pen');$('#stageWrap').classList.remove('pen');
 if(strokes.length){
 let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
 strokes.forEach(s=>{const[a,b,c,d]=strokeBounds(s);if(a<minX)minX=a;if(b<minY)minY=b;if(c>maxX)maxX=c;if(d>maxY)maxY=d});
@@ -373,7 +377,7 @@ sel=items.push({c:'Drawing',n:'Drawing',d,x,y,s:1,f:1,v:1,r:0,w:Math.max(30,maxX
 }
 strokes=[];draw();
 }
-$('#draw').onclick=()=>{if(pen)return finish();pen=true;sel=null;strokes=[];line=null;draw();$('#stage').classList.add('pen');$('#draw').setAttribute('aria-pressed',true);$('#draw').textContent='Done drawing'};
+$('#draw').onclick=()=>{if(pen)return finish();pen=true;sel=null;strokes=[];line=null;draw();$('#stage').classList.add('pen');$('#stageWrap').classList.add('pen');$('#draw').setAttribute('aria-pressed',true);$('#draw').textContent='Done drawing'};
 const down=st.onpointerdown,move=st.onpointermove,up=st.onpointerup,at=e=>{const q=pt(e);return[Math.round(q.x),Math.round(q.y)]};
 st.onpointerdown=e=>{if(!pen)return down(e);e.preventDefault();try{st.setPointerCapture(e.pointerId)}catch(err){}line=[at(e)];preview()};
 st.onpointermove=e=>{if(!pen)return move(e);if(line){e.preventDefault();const p0=at(e),lp=line[line.length-1];if(!lp||sdist(p0,lp)>=2){line.push(p0);preview()}}};
@@ -839,7 +843,7 @@ function open(config){
   items=frames[cur].items;
   sel=null;cat='People';drag=null;busy=false;pen=false;strokes=[];line=null;
   const ink=$('#ink');if(ink)ink.remove();
-  $('#draw').setAttribute('aria-pressed','false');$('#draw').textContent='Draw';$('#stage').classList.remove('pen');
+  $('#draw').setAttribute('aria-pressed','false');$('#draw').textContent='Draw';$('#stage').classList.remove('pen');$('#stageWrap').classList.remove('pen');
   const save=$('#save');save.disabled=false;save.textContent='Save';
   past=[];future=[];last=null;
   mode(false);
