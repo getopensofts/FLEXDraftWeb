@@ -127,10 +127,11 @@ document.querySelectorAll('#toolTabs button').forEach(b=>b.disabled=dis);
 document.querySelectorAll('#tools button').forEach(b=>b.disabled=dis);
 if(o){
 const rx=Math.round(o.x),ry=Math.round(o.y),rs=+(o.s||1),rr=Math.round(o.r||0);
-wX.value=rx;$('#vX').textContent=rx+' px';
-wY.value=ry;$('#vY').textContent=ry+' px';
-wS.value=Math.max(0.15,Math.min(6,rs)).toFixed(2);$('#vS').textContent=Math.round(rs*100)+'%';
-wR.value=((rr+180)%360+360)%360-180;$('#vR').textContent=wR.value+'°';
+const normR=((rr+180)%360+360)%360-180;
+if(document.activeElement!==wX)wX.value=rx;$('#vX').textContent=rx+' px';
+if(document.activeElement!==wY)wY.value=ry;$('#vY').textContent=ry+' px';
+if(document.activeElement!==wS)wS.value=Math.max(0.15,Math.min(6,rs)).toFixed(2);$('#vS').textContent=Math.round(rs*100)+'%';
+if(document.activeElement!==wR)wR.value=normR;$('#vR').textContent=normR+'°';
 }else{
 $('#vX').textContent='—';$('#vY').textContent='—';$('#vS').textContent='—';$('#vR').textContent='—';
 }
