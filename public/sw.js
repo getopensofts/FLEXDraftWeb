@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flexdrafts-web-v9';
+const CACHE_NAME = 'flexdrafts-web-v10';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './fonts/courier_prime_regular.ttf', './fonts/courier_prime_bold.ttf'];
 
 self.addEventListener('install', (event) => {

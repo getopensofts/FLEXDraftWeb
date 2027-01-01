@@ -330,7 +330,24 @@ export function exportStatsPdf(
   if (stats.dialoguesPerCharacter.length === 0) {
     push('No dialogue written yet.', false, 10, [145, 145, 145]);
   } else {
-    stats.dialoguesPerCharacter.forEach((c) => push(`${c.name}: ${c.lineCount} lines (${Math.round(c.share * 100)}%)`));
+    stats.dialoguesPerCharacter.forEach((c, idx) => {
+      push(`${idx + 1}. ${c.name} — ${c.lineCount} line${c.lineCount === 1 ? '' : 's'} · ${c.wordCount} word${c.wordCount === 1 ? '' : 's'} (${Math.round(c.share * 100)}%)`, true, 10, [27, 31, 59]);
+      let lastSceneKey = '__NONE__';
+      c.lines.forEach((line, lineIdx) => {
+        const sceneKey = `${line.sceneNumber ?? ''}::${line.sceneHeading ?? ''}`;
+        if (sceneKey !== lastSceneKey) {
+          lastSceneKey = sceneKey;
+          const sceneLabel = line.sceneHeading
+            ? `${line.sceneNumber ? `Sc. ${line.sceneNumber} — ` : ''}${line.sceneHeading}`
+            : 'Not inside a scene yet';
+          push(`  ${sceneLabel}`, true, 9, [70, 70, 70]);
+        }
+        if (line.parenthetical) {
+          push(`    (${line.parenthetical})`, false, 8.5, [130, 130, 130]);
+        }
+        push(`   ${lineIdx + 1}. ${line.text}`, false, 9.5, [60, 60, 65]);
+      });
+    });
   }
 
   heading('Locations in script');
@@ -346,7 +363,7 @@ export function exportStatsPdf(
   } else {
     stats.characterMentions.forEach((m) => {
       push(`${m.name}: ${m.totalCount} total (${m.actionCount} act · ${m.dialogueCount} dia)`, true, 10);
-      m.lines.slice(0, 12).forEach((l) => push(`  [${l.type === 'ACTION' ? 'ACT' : 'DIA'}] ${l.sceneNumber ? `Sc.${l.sceneNumber} ` : ''}${l.text}`, false, 9));
+      m.lines.forEach((l) => push(`  [${l.type === 'ACTION' ? 'ACT' : 'DIA'}] ${l.sceneNumber ? `Sc.${l.sceneNumber} ` : ''}${l.text}`, false, 9));
     });
   }
 
