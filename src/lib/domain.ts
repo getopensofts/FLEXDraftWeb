@@ -216,6 +216,106 @@ export function buildDialogueByScene(elements: ScriptElement[]): Record<string, 
   return result;
 }
 
+/**
+ * Resolves the scene heading owning a storyboard panel link. Panels may link either to a
+ * SCENE_HEADING or to a SHOT inside that scene; shot-linked panels use the nearest preceding
+ * scene heading for cards, dialogue, animatic and PDFs.
+ */
+export function resolveSceneHeadingForLink(
+  linkedId: string | null | undefined,
+  elements: ScriptElement[]
+): ScriptElement | undefined {
+  if (!linkedId) return undefined;
+  const sorted = [...elements].sort((a, b) => a.orderIndex - b.orderIndex);
+  const index = sorted.findIndex((e) => e.id === linkedId);
+  if (index < 0) return undefined;
+  const linked = sorted[index];
+  if (linked.type === 'SCENE_HEADING') return linked;
+  if (linked.type === 'SHOT') {
+    for (let i = index; i >= 0; i -= 1) {
+      if (sorted[i].type === 'SCENE_HEADING') return sorted[i];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Adds missing synced storyboard panels: one per SHOT element, falling back to one per
+ * SCENE_HEADING for scenes with no shot lines. Existing panels are never modified. When a
+ * legacy scene-linked panel already exists for a scene, it represents that scene's first
+ * shot so no duplicate first frame is created.
+ */
+export function syncScriptPanels(
+  elements: ScriptElement[],
+  panels: StoryboardPanel[],
+  projectId: string
+): StoryboardPanel[] {
+  const sortedElements = [...elements]
+    .filter((e) => e.projectId === projectId)
+    .sort((a, b) => a.orderIndex - b.orderIndex);
+  const projectPanels = panels
+    .filter((p) => p.projectId === projectId)
+    .sort((a, b) => a.orderIndex - b.orderIndex);
+  const linked = new Set(projectPanels.map((p) => p.linkedSceneId).filter(Boolean) as string[]);
+  let nextIndex = projectPanels.reduce((max, p) => Math.max(max, p.orderIndex), -1) + 1;
+  const added: StoryboardPanel[] = [];
+
+  type Block = { heading: ScriptElement | null; items: ScriptElement[] };
+  const blocks: Block[] = [];
+  let current: Block | null = null;
+  for (const el of sortedElements) {
+    if (el.type === 'SCENE_HEADING') {
+      current = { heading: el, items: [el] };
+      blocks.push(current);
+    } else if (current) {
+      current.items.push(el);
+    } else {
+      const preamble = blocks[0];
+      if (preamble && preamble.heading === null) preamble.items.push(el);
+      else blocks.push({ heading: null, items: [el] });
+    }
+  }
+
+  const addPanel = (linkedId: string) => {
+    if (linked.has(linkedId)) return;
+    linked.add(linkedId);
+    added.push({
+      id: crypto.randomUUID(),
+      projectId,
+      linkedSceneId: linkedId,
+      orderIndex: nextIndex++,
+      shotType: 'MEDIUM',
+      cameraMovement: 'Static',
+      imageRef: null,
+      description: '',
+      durationSec: 3,
+      isCompleted: false,
+      canvasX: null,
+      canvasY: null,
+      sceneData: null,
+    });
+  };
+
+  for (const block of blocks) {
+    const shots = block.items.filter((e) => e.type === 'SHOT');
+    const headingId = block.heading?.id ?? null;
+    if (!headingId) {
+      shots.forEach((shot) => addPanel(shot.id));
+      continue;
+    }
+    const headingHasPanel = linked.has(headingId);
+    if (shots.length > 0) {
+      shots.forEach((shot, index) => {
+        if (index === 0 && headingHasPanel) return;
+        addPanel(shot.id);
+      });
+    } else if (!headingHasPanel) {
+      addPanel(headingId);
+    }
+  }
+  return added;
+}
+
 export interface ShotSpeaker {
   name: string;
   dialogueCount: number;

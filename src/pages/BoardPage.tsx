@@ -1,27 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Eraser,
   FileDown,
   Film,
-  ImagePlus,
   Pause,
   Play,
   Plus,
   RefreshCw,
-  RotateCcw,
-  Save,
   Trash2,
-  Undo2,
   X,
 } from 'lucide-react';
 import {
-  CAMERA_MOVEMENTS,
   Project,
-  SHOT_TYPES,
   ScriptElement,
   ShotType,
   StoryboardPanel,
@@ -29,8 +21,17 @@ import {
   formatRatioValue,
   shotTypeLabel,
 } from '../types/models';
-import { buildDialogueByScene, formatRuntime } from '../lib/domain';
-import { deleteLocalMediaBlob, getLocalMediaBlob, makeMediaRef, saveLocalMediaBlob } from '../storage/localMedia';
+import {
+  buildDialogueByScene,
+  formatRuntime,
+  resolveSceneHeadingForLink,
+  syncScriptPanels,
+} from '../lib/domain';
+import {
+  deleteLocalMediaBlob,
+  makeMediaRef,
+  saveLocalMediaBlob,
+} from '../storage/localMedia';
 import { LocalImage } from '../components/LocalImage';
 import { exportStoryboardPdf } from '../exporters/exporters';
 
@@ -42,44 +43,20 @@ interface Props {
   onToast: (msg: string) => void;
 }
 
-const PEN_COLORS = ['#111111', '#D32F2F', '#1565C0', '#2E7D32', '#F9A825', '#6A1B9A', '#00838F', '#FFFFFF'];
-
 export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChangePanels, onToast }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAnimatic, setShowAnimatic] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const sortedPanels = useMemo(() => [...panels].sort((a, b) => a.orderIndex - b.orderIndex), [panels]);
-  const headings = useMemo(
-    () => new Map(elements.filter((e) => e.type === 'SCENE_HEADING').map((e) => [e.id, e])),
-    [elements]
-  );
   const dialogueByScene = useMemo(() => buildDialogueByScene(elements), [elements]);
 
   const syncScenes = () => {
-    const linked = new Set(sortedPanels.map((p) => p.linkedSceneId).filter(Boolean));
-    const missing = elements
-      .filter((e) => e.type === 'SCENE_HEADING' && !linked.has(e.id))
-      .sort((a, b) => a.orderIndex - b.orderIndex);
-    if (missing.length === 0) {
-      onToast('Every scene already has a panel');
+    const added = syncScriptPanels(elements, sortedPanels, project.id);
+    if (added.length === 0) {
+      onToast('Every shot already has a panel');
       return;
     }
-    let nextIdx = sortedPanels.length;
-    const added: StoryboardPanel[] = missing.map((h) => ({
-      id: crypto.randomUUID(),
-      projectId: project.id,
-      linkedSceneId: h.id,
-      orderIndex: nextIdx++,
-      shotType: 'MEDIUM',
-      cameraMovement: 'Static',
-      imageRef: null,
-      description: '',
-      durationSec: 3,
-      isCompleted: false,
-      canvasX: null,
-      canvasY: null,
-    }));
     onChangePanels([...sortedPanels, ...added]);
     onToast(`Added ${added.length} panel${added.length === 1 ? '' : 's'} from script`);
   };
@@ -98,6 +75,7 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
       isCompleted: false,
       canvasX: null,
       canvasY: null,
+      sceneData: null,
     };
     onChangePanels([...sortedPanels, next]);
     onToast(`Added storyboard panel #${sortedPanels.length + 1}`);
@@ -111,10 +89,26 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
     onChangePanels(copy.map((p, i) => ({ ...p, orderIndex: i })));
   };
 
+  const deletePanel = async (panel: StoryboardPanel) => {
+    if (
+      panel.imageRef &&
+      !sortedPanels.some((other) => other.id !== panel.id && other.imageRef === panel.imageRef)
+    ) {
+      await deleteLocalMediaBlob(panel.imageRef).catch(() => undefined);
+    }
+    const remaining = sortedPanels
+      .filter((p) => p.id !== panel.id)
+      .map((p, i) => ({ ...p, orderIndex: i }));
+    onChangePanels(remaining);
+    if (editingId === panel.id) setEditingId(null);
+    onToast('Panel deleted');
+  };
+
   const ratio = formatRatioValue(project.aspectRatio);
   const doneCount = sortedPanels.filter((p) => p.isCompleted).length;
   const totalSec = sortedPanels.reduce((s, p) => s + p.durationSec, 0);
-  const editingPanel = sortedPanels.find((p) => p.id === editingId) ?? null;
+  const editingIndex = sortedPanels.findIndex((p) => p.id === editingId);
+  const editingPanel = editingIndex >= 0 ? sortedPanels[editingIndex] : null;
 
   return (
     <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '10px 12px 28px' }}>
@@ -141,13 +135,13 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
           <Film size={40} style={{ color: 'var(--primary)', opacity: 0.65 }} />
           <h3 style={{ margin: '10px 0 4px' }}>Your storyboard starts here</h3>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-            Scene headings from Write are synced automatically; tap <strong>Sync Scenes</strong> to catch up, or <strong>+ Panel</strong> to add standalone frames.
+            Scenes and shots from Write are synced automatically; tap <strong>Sync Scenes</strong> to catch up, or <strong>+ Panel</strong> to add standalone frames.
           </p>
         </div>
       ) : (
         <div className="board-grid">
           {sortedPanels.map((p, idx) => {
-            const scene = p.linkedSceneId ? headings.get(p.linkedSceneId) : undefined;
+            const scene = resolveSceneHeadingForLink(p.linkedSceneId, elements);
             return (
               <div key={p.id} className="card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', cursor: 'pointer' }} onClick={() => setEditingId(p.id)}>
                 <div style={{ position: 'relative', width: '100%', aspectRatio: String(ratio), background: 'var(--surface-var)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -171,6 +165,9 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
                     </button>
                     <button className="icon-btn" style={{ width: 26, height: 26, background: 'rgba(0,0,0,0.52)', color: '#fff' }} disabled={idx === sortedPanels.length - 1} onClick={() => movePanel(idx, idx + 1)} title="Move later">
                       <ChevronRight size={14} />
+                    </button>
+                    <button className="icon-btn" style={{ width: 26, height: 26, background: 'rgba(0,0,0,0.52)', color: '#fff' }} onClick={() => void deletePanel(p)} title="Delete panel">
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
@@ -196,19 +193,15 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
       )}
 
       {editingPanel && (
-        <PanelEditorModal
+        <StoryboardBuilderModal
           project={project}
-          panel={editingPanel}
-          sceneHeading={editingPanel.linkedSceneId ? headings.get(editingPanel.linkedSceneId)?.content ?? null : null}
-          onSave={(updated) => {
-            onChangePanels(sortedPanels.map((p) => (p.id === updated.id ? updated : p)));
+          elements={elements}
+          panels={sortedPanels}
+          startIndex={editingIndex}
+          onSave={(next, close) => {
+            onChangePanels(next);
             setRefreshTick((t) => t + 1);
-          }}
-          onDelete={async () => {
-            await deleteLocalMediaBlob(editingPanel.imageRef);
-            onChangePanels(sortedPanels.filter((p) => p.id !== editingPanel.id).map((p, i) => ({ ...p, orderIndex: i })));
-            setEditingId(null);
-            onToast('Panel deleted');
+            if (close) setEditingId(null);
           }}
           onClose={() => setEditingId(null)}
           onToast={onToast}
@@ -219,7 +212,7 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
         <AnimaticModal
           panels={sortedPanels}
           aspectRatio={project.aspectRatio}
-          headings={headings}
+          elements={elements}
           dialogueByScene={dialogueByScene}
           onClose={() => setShowAnimatic(false)}
         />
@@ -228,255 +221,146 @@ export const BoardPage: React.FC<Props> = ({ project, elements, panels, onChange
   );
 };
 
-const PanelEditorModal: React.FC<{
+function builderRatio(aspectRatio: Project['aspectRatio']): string {
+  if (aspectRatio === 'RATIO_9_16') return '360 640';
+  if (aspectRatio === 'RATIO_1_1') return '480 480';
+  return '640 360';
+}
+
+function buildBuilderConfig(
+  project: Project,
+  elements: ScriptElement[],
+  panels: StoryboardPanel[],
+  startIndex: number
+) {
+  return {
+    ratio: builderRatio(project.aspectRatio),
+    startIndex,
+    elements: elements.map((e) => ({
+      id: e.id,
+      type: e.type,
+      content: e.content,
+      orderIndex: e.orderIndex,
+    })),
+    frames: panels.map((p) => ({
+      id: p.id,
+      linkedId: p.linkedSceneId,
+      sceneHeading: resolveSceneHeadingForLink(p.linkedSceneId, elements)?.content?.trim() || '',
+      shotType: p.shotType,
+      cameraMovement: p.cameraMovement,
+      description: p.description,
+      hasImage: Boolean(p.imageRef),
+      sceneData: p.sceneData ?? null,
+    })),
+  };
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [meta, body] = dataUrl.split(',');
+  const mime = /data:([^;]+)/.exec(meta)?.[1] || 'image/png';
+  const binary = atob(body || '');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+const StoryboardBuilderModal: React.FC<{
   project: Project;
-  panel: StoryboardPanel;
-  sceneHeading: string | null;
-  onSave: (p: StoryboardPanel) => void;
-  onDelete: () => void;
+  elements: ScriptElement[];
+  panels: StoryboardPanel[];
+  startIndex: number;
+  onSave: (nextPanels: StoryboardPanel[], close: boolean) => void;
   onClose: () => void;
   onToast: (msg: string) => void;
-}> = ({ project, panel, sceneHeading, onSave, onDelete, onClose, onToast }) => {
-  const [draft, setDraft] = useState<StoryboardPanel>(panel);
-  const [penColor, setPenColor] = useState(PEN_COLORS[0]);
-  const [lineWidth, setLineWidth] = useState(4);
-  const [eraser, setEraser] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const drawingRef = useRef(false);
-  const historyRef = useRef<ImageData[]>([]);
-  const fileRef = useRef<HTMLInputElement | null>(null);
-
-  const ratio = formatRatioValue(project.aspectRatio);
-  const canvasW = ratio < 1 ? 540 : 800;
-  const canvasH = Math.round(canvasW / ratio);
+}> = ({ project, elements, panels, startIndex, onSave, onClose, onToast }) => {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [config] = useState(() => buildBuilderConfig(project, elements, panels, startIndex));
+  const panelsRef = useRef(panels);
+  panelsRef.current = panels;
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
 
   useEffect(() => {
-    const c = canvasRef.current;
-    if (!c) return;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, c.width, c.height);
-    if (panel.imageRef) {
-      getLocalMediaBlob(panel.imageRef).then((blob) => {
-        if (!blob) return;
-        const img = new Image();
-        const url = URL.createObjectURL(blob);
-        img.onload = () => {
-          const scale = Math.min(c.width / img.width, c.height / img.height);
-          const w = img.width * scale;
-          const h = img.height * scale;
-          ctx.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
-          URL.revokeObjectURL(url);
-        };
-        img.src = url;
-      });
-    }
-  }, [panel.imageRef]);
-
-  const getPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      x: ((e.clientX - rect.left) / rect.width) * canvasW,
-      y: ((e.clientY - rect.top) / rect.height) * canvasH,
+    const handleMessage = async (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'close') {
+        onCloseRef.current();
+        return;
+      }
+      if (msg.type !== 'save' || !Array.isArray(msg.updates)) return;
+      try {
+        const latest = panelsRef.current;
+        const byId = new Map(latest.map((p) => [p.id, p]));
+        let next = [...latest];
+        for (const update of msg.updates as Array<Record<string, unknown>>) {
+          const panelId = typeof update.panelId === 'string' ? update.panelId : '';
+          const existing = byId.get(panelId);
+          if (!existing) continue;
+          let imageRef = existing.imageRef;
+          const pngDataUrl = typeof update.pngDataUrl === 'string' ? update.pngDataUrl : null;
+          if (pngDataUrl && pngDataUrl.startsWith('data:image/')) {
+            const blob = dataUrlToBlob(pngDataUrl);
+            const newRef = makeMediaRef('storyboard', project.id, 'png');
+            await saveLocalMediaBlob(newRef, blob);
+            imageRef = newRef;
+            if (
+              existing.imageRef &&
+              existing.imageRef !== newRef &&
+              !latest.some((p) => p.id !== existing.id && p.imageRef === existing.imageRef)
+            ) {
+              await deleteLocalMediaBlob(existing.imageRef).catch(() => undefined);
+            }
+          }
+          const updated: StoryboardPanel = {
+            ...existing,
+            imageRef,
+            sceneData: typeof update.sceneData === 'string' ? update.sceneData : existing.sceneData,
+            shotType:
+              typeof update.shotType === 'string' ? (update.shotType as ShotType) : existing.shotType,
+            cameraMovement:
+              typeof update.cameraMovement === 'string' && update.cameraMovement
+                ? update.cameraMovement
+                : existing.cameraMovement,
+            description:
+              typeof update.description === 'string' ? update.description : existing.description,
+          };
+          byId.set(updated.id, updated);
+          next = next.map((p) => (p.id === updated.id ? updated : p));
+        }
+        panelsRef.current = next;
+        onSaveRef.current(next, Boolean(msg.close));
+        if (msg.close) onCloseRef.current();
+        onToastRef.current('Storyboard saved');
+      } catch {
+        onToastRef.current('Could not save storyboard');
+        if (msg.close) onCloseRef.current();
+      }
     };
-  };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [project.id]);
 
-  const startDraw = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const c = canvasRef.current;
-    const ctx = c?.getContext('2d');
-    if (!c || !ctx) return;
-    historyRef.current.push(ctx.getImageData(0, 0, c.width, c.height));
-    if (historyRef.current.length > 20) historyRef.current.shift();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drawingRef.current = true;
-    const { x, y } = getPos(e);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.strokeStyle = eraser ? '#FFFFFF' : penColor;
-    ctx.lineWidth = lineWidth * 2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineTo(x + 0.1, y + 0.1);
-    ctx.stroke();
-  };
-
-  const moveDraw = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
-    const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx) return;
-    const { x, y } = getPos(e);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-  };
-
-  const endDraw = () => { drawingRef.current = false; };
-
-  const undoStroke = () => {
-    const c = canvasRef.current;
-    const ctx = c?.getContext('2d');
-    const prev = historyRef.current.pop();
-    if (ctx && prev) ctx.putImageData(prev, 0, 0);
-  };
-
-  const clearCanvas = () => {
-    const c = canvasRef.current;
-    const ctx = c?.getContext('2d');
-    if (!c || !ctx) return;
-    historyRef.current.push(ctx.getImageData(0, 0, c.width, c.height));
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, c.width, c.height);
-  };
-
-  const savePng = async () => {
-    const c = canvasRef.current;
-    if (!c) return;
-    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/png'));
-    if (!blob) return;
-    const refKey = makeMediaRef('storyboard', project.id, 'png');
-    await saveLocalMediaBlob(refKey, blob);
-    const updated = { ...draft, imageRef: refKey };
-    setDraft(updated);
-    onSave(updated);
-    onToast('Sketch saved (auto-compressed & synced)');
-  };
-
-  const handleImportImage = async (file: File) => {
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-    const refKey = makeMediaRef('images', project.id, ext);
-    await saveLocalMediaBlob(refKey, file);
-    const updated = { ...draft, imageRef: refKey };
-    setDraft(updated);
-    onSave(updated);
-    // Draw imported image onto canvas preview too
-    const c = canvasRef.current;
-    const ctx = c?.getContext('2d');
-    if (c && ctx) {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, c.width, c.height);
-        const s = Math.min(c.width / img.width, c.height / img.height);
-        ctx.drawImage(img, (c.width - img.width * s) / 2, (c.height - img.height * s) / 2, img.width * s, img.height * s);
-        URL.revokeObjectURL(url);
-      };
-      img.src = url;
-    }
-    onToast('Image saved (auto-compressed & synced)');
-  };
-
-  const updateMeta = (patch: Partial<StoryboardPanel>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
-    onSave(next);
-  };
+  useEffect(() => {
+    if (!loaded) return;
+    iframeRef.current?.contentWindow?.postMessage({ type: 'builder-open', config }, '*');
+  }, [loaded, config]);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-          <div style={{ flex: 1 }}>
-            <h3 style={{ margin: 0 }}>Panel Editor</h3>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{sceneHeading || 'Standalone panel'}</div>
-          </div>
-          <button className="icon-btn" style={{ color: 'var(--error)' }} onClick={onDelete} title="Delete panel"><Trash2 size={18} /></button>
-          <button className="icon-btn" onClick={onClose}><X size={20} /></button>
-        </div>
-
-        <canvas
-          ref={canvasRef}
-          width={canvasW}
-          height={canvasH}
-          onPointerDown={startDraw}
-          onPointerMove={moveDraw}
-          onPointerUp={endDraw}
-          onPointerCancel={endDraw}
-          style={{
-            width: '100%',
-            aspectRatio: String(ratio),
-            background: '#fff',
-            borderRadius: 12,
-            border: '1px solid var(--outline)',
-            touchAction: 'none',
-            cursor: 'crosshair',
-          }}
-        />
-
-        <div className="scroll-x" style={{ padding: '8px 0' }}>
-          <button className={`chip ${!eraser ? 'active' : ''}`} onClick={() => setEraser(false)}>Pen</button>
-          <button className={`chip ${eraser ? 'active' : ''}`} onClick={() => setEraser(true)}><Eraser size={13} /> Eraser</button>
-          {PEN_COLORS.map((c) => (
-            <button
-              key={c}
-              onClick={() => { setPenColor(c); setEraser(false); }}
-              style={{
-                width: 26, height: 26, borderRadius: 999, background: c, flexShrink: 0,
-                border: !eraser && penColor === c ? '2.5px solid var(--primary)' : '1px solid var(--outline)',
-              }}
-            />
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Stroke</span>
-          <input type="range" min={1} max={14} value={lineWidth} onChange={(e) => setLineWidth(Number(e.target.value))} style={{ flex: 1 }} />
-          <button className="icon-btn" onClick={undoStroke} title="Undo"><Undo2 size={16} /></button>
-          <button className="icon-btn" onClick={clearCanvas} title="Clear"><RotateCcw size={16} /></button>
-          <button className="btn btn-primary btn-sm" onClick={savePng}><Save size={14} /> Save PNG</button>
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && handleImportImage(e.target.files[0])} />
-          <button className="btn btn-outline btn-sm" style={{ flex: 1 }} onClick={() => fileRef.current?.click()}>
-            <ImagePlus size={14} /> Gallery / PC
-          </button>
-          <label className="btn btn-outline btn-sm" style={{ flex: 1, cursor: 'pointer' }}>
-            <Camera size={14} /> Camera
-            <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && handleImportImage(e.target.files[0])} />
-          </label>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
-          <label style={{ fontSize: 11, fontWeight: 600 }}>
-            Shot Type
-            <select className="select" style={{ marginTop: 4 }} value={draft.shotType} onChange={(e) => updateMeta({ shotType: e.target.value as ShotType })}>
-              {SHOT_TYPES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-            </select>
-          </label>
-          <label style={{ fontSize: 11, fontWeight: 600 }}>
-            Camera Movement
-            <select className="select" style={{ marginTop: 4 }} value={draft.cameraMovement} onChange={(e) => updateMeta({ cameraMovement: e.target.value })}>
-              {CAMERA_MOVEMENTS.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </label>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <span style={{ fontSize: 12, fontWeight: 600 }}>Duration:</span>
-          <button className="btn btn-outline btn-sm" onClick={() => updateMeta({ durationSec: Math.max(1, draft.durationSec - 1) })}>−</button>
-          <strong style={{ minWidth: 28, textAlign: 'center', color: 'var(--primary)' }}>{draft.durationSec}s</strong>
-          <button className="btn btn-outline btn-sm" onClick={() => updateMeta({ durationSec: Math.min(120, draft.durationSec + 1) })}>+</button>
-          <span style={{ flex: 1 }} />
-          <button className={`chip ${draft.isCompleted ? 'active' : ''}`} onClick={() => updateMeta({ isCompleted: !draft.isCompleted })}>
-            <CheckCircle2 size={13} /> {draft.isCompleted ? 'Done' : 'Mark done'}
-          </button>
-        </div>
-
-        <label style={{ fontSize: 11, fontWeight: 600 }}>
-          Notes / Visual Action
-          <textarea
-            className="textarea"
-            rows={2}
-            style={{ marginTop: 4 }}
-            value={draft.description}
-            placeholder="Describe framing, beat, or lighting cue…"
-            onChange={(e) => updateMeta({ description: e.target.value })}
-          />
-        </label>
-
-        <button className="btn btn-primary" style={{ width: '100%', marginTop: 12 }} onClick={onClose}>Done</button>
-      </div>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 500, background: '#eef1ef' }}>
+      <iframe
+        ref={iframeRef}
+        title="Storyboard builder"
+        src={`${import.meta.env.BASE_URL}storyboard-builder.html`}
+        onLoad={() => setLoaded(true)}
+        style={{ width: '100%', height: '100%', border: 0, display: 'block', background: '#eef1ef' }}
+      />
     </div>
   );
 };
@@ -484,10 +368,10 @@ const PanelEditorModal: React.FC<{
 export const AnimaticModal: React.FC<{
   panels: StoryboardPanel[];
   aspectRatio: Project['aspectRatio'];
-  headings: Map<string, ScriptElement>;
+  elements: ScriptElement[];
   dialogueByScene: Record<string, Array<{ speaker: string; text: string }>>;
   onClose: () => void;
-}> = ({ panels, aspectRatio, headings, dialogueByScene, onClose }) => {
+}> = ({ panels, aspectRatio, elements, dialogueByScene, onClose }) => {
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [elapsed, setElapsed] = useState(0);
@@ -510,7 +394,8 @@ export const AnimaticModal: React.FC<{
     return () => clearInterval(t);
   }, [playing, idx, durMs, panels.length]);
 
-  const lines = (cur.linkedSceneId && dialogueByScene[cur.linkedSceneId]) || [];
+  const curScene = resolveSceneHeadingForLink(cur.linkedSceneId, elements);
+  const lines = (curScene && dialogueByScene[curScene.id]) || [];
   const frac = Math.min(1, elapsed / durMs);
   const activeLine = lines.length > 0 ? lines[Math.min(lines.length - 1, Math.floor(frac * lines.length))] : null;
 
@@ -539,7 +424,7 @@ export const AnimaticModal: React.FC<{
           )}
         </div>
       </div>
-      <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 4 }}>{(cur.linkedSceneId && headings.get(cur.linkedSceneId)?.content) || ''}</div>
+      <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 4 }}>{curScene?.content || ''}</div>
       <div style={{ height: 5, background: 'rgba(255,255,255,0.2)', borderRadius: 3, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${frac * 100}%`, background: '#F2BD73' }} />
       </div>

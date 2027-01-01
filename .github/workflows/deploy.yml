@@ -195,6 +195,7 @@ jobs:
           for table, wanted in (
               ("users", {"full_name": "TEXT NOT NULL DEFAULT ''"}),
               ("projects", {"genre": "TEXT NOT NULL DEFAULT ''", "team": "TEXT NOT NULL DEFAULT ''"}),
+              ("storyboard_panels", {"scene_data": "TEXT"}),
           ):
               have = d1_columns(table)
               if not have:

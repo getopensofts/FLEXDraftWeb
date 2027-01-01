@@ -37,7 +37,10 @@ export function loadCachedWorkspace(key: string): WorkspaceSnapshot {
     return {
       projects: parsed.projects ?? [],
       elements: parsed.elements ?? [],
-      panels: parsed.panels ?? [],
+      panels: (parsed.panels ?? []).map((p: Record<string, unknown>) => ({
+        ...p,
+        sceneData: typeof p.sceneData === 'string' ? p.sceneData : null,
+      })),
       entities: parsed.entities ?? [],
       tags: parsed.tags ?? [],
     };
@@ -152,6 +155,7 @@ export async function apiSyncProject(
         isCompleted: p.isCompleted,
         canvasX: p.canvasX,
         canvasY: p.canvasY,
+        sceneData: p.sceneData ?? null,
       })),
     entities: snapshot.entities
       .filter((e) => e.projectId === projectId)

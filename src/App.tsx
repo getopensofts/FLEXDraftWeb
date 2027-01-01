@@ -30,7 +30,7 @@ import {
   normalizeProject,
 } from './types/models';
 import { applyThemeCssVars } from './lib/theme';
-import { extractScriptEntities } from './lib/domain';
+import { extractScriptEntities, syncScriptPanels } from './lib/domain';
 import {
   apiDeleteProject,
   apiFetchWorkspace,
@@ -71,6 +71,10 @@ export const App: React.FC = () => {
     (snap: WorkspaceSnapshot, owner: string): WorkspaceSnapshot => ({
       ...snap,
       projects: (snap.projects ?? []).map((p) => normalizeProject(p, owner)),
+      panels: (snap.panels ?? []).map((p) => ({
+        ...p,
+        sceneData: typeof p.sceneData === 'string' ? p.sceneData : null,
+      })),
     }),
     []
   );
@@ -480,13 +484,13 @@ export const App: React.FC = () => {
     [workspace.tags, activeProjectId]
   );
 
-  /** Scene heading ids in order — changes only when scenes are added or removed. */
-  const sceneHeadingKey = useMemo(
+  /** Scene heading and shot ids in order — changes when synced script blocks are added. */
+  const scriptSyncKey = useMemo(
     () =>
       projectElements
-        .filter((e) => e.type === 'SCENE_HEADING')
+        .filter((e) => e.type === 'SCENE_HEADING' || e.type === 'SHOT')
         .sort((a, b) => a.orderIndex - b.orderIndex)
-        .map((e) => e.id)
+        .map((e) => `${e.id}:${e.type}`)
         .join('|'),
     [projectElements]
   );
@@ -499,40 +503,20 @@ export const App: React.FC = () => {
   );
 
   /**
-   * Same automatic Script -> Board sync as Android: when scene headings appear or change
-   * (including opening an older project), add the missing storyboard panels. Deleting a
-   * panel does not re-run this effect because the heading ids did not change.
+   * Same automatic Script -> Board sync as Android: new scenes sync as one panel per SHOT
+   * (or one per scene heading when the scene has no shot lines). Existing panels are never
+   * modified, and deleting a panel does not re-run this effect because the script ids did not change.
    */
   useEffect(() => {
-    if (!activeProjectId || !sceneHeadingKey) return;
+    if (!activeProjectId || !scriptSyncKey) return;
     const projectId = activeProjectId;
     const snap = workspaceRef.current;
-    const headings = snap.elements
-      .filter((e) => e.projectId === projectId && e.type === 'SCENE_HEADING')
-      .sort((a, b) => a.orderIndex - b.orderIndex);
-    const projectPanelList = snap.panels.filter((p) => p.projectId === projectId);
-    const linked = new Set(projectPanelList.map((p) => p.linkedSceneId).filter(Boolean));
-    const missing = headings.filter((h) => !linked.has(h.id));
-    if (missing.length === 0) return;
-    let nextIdx = projectPanelList.reduce((max, p) => Math.max(max, p.orderIndex), -1) + 1;
-    const added: StoryboardPanel[] = missing.map((h) => ({
-      id: crypto.randomUUID(),
-      projectId,
-      linkedSceneId: h.id,
-      orderIndex: nextIdx++,
-      shotType: 'MEDIUM',
-      cameraMovement: 'Static',
-      imageRef: null,
-      description: '',
-      durationSec: 3,
-      isCompleted: false,
-      canvasX: null,
-      canvasY: null,
-    }));
+    const added = syncScriptPanels(snap.elements, snap.panels, projectId);
+    if (added.length === 0) return;
     const next = touchProject({ ...snap, panels: [...snap.panels, ...added] }, projectId);
     setWorkspace(next);
     scheduleCloudSync(projectId, next);
-  }, [activeProjectId, sceneHeadingKey, scheduleCloudSync]);
+  }, [activeProjectId, scriptSyncKey, scheduleCloudSync]);
 
   /**
    * Same automatic Script -> Kit sync as Android: characters and locations appear under

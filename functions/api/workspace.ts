@@ -19,7 +19,7 @@ export const onRequestGet = async ({ request, env }: { request: Request; env: En
       .bind(user.id)
       .all<Record<string, unknown>>(),
     env.DB
-      .prepare('SELECT id, project_id, linked_scene_id, order_index, shot_type, camera_movement, image_ref, description, duration_sec, is_completed, canvas_x, canvas_y FROM storyboard_panels WHERE user_id = ? ORDER BY project_id, order_index ASC')
+      .prepare('SELECT id, project_id, linked_scene_id, order_index, shot_type, camera_movement, image_ref, description, duration_sec, is_completed, canvas_x, canvas_y, scene_data FROM storyboard_panels WHERE user_id = ? ORDER BY project_id, order_index ASC')
       .bind(user.id)
       .all<Record<string, unknown>>(),
     env.DB
@@ -66,6 +66,7 @@ export const onRequestGet = async ({ request, env }: { request: Request; env: En
       isCompleted: Boolean(p.is_completed),
       canvasX: p.canvas_x ?? null,
       canvasY: p.canvas_y ?? null,
+      sceneData: p.scene_data ?? null,
     })),
     entities: (entitiesRes.results ?? []).map((e) => ({
       id: e.id,

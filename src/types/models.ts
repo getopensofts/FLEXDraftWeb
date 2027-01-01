@@ -113,6 +113,8 @@ export interface StoryboardPanel {
   isCompleted: boolean;
   canvasX: number | null;
   canvasY: number | null;
+  /** Editable Storyboard Builder elements stored as JSON; null for legacy/unsaved panels. */
+  sceneData: string | null;
 }
 
 export interface ProductionEntity {

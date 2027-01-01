@@ -17,7 +17,7 @@ import {
   formatRatioValue,
   shotTypeLabel,
 } from '../types/models';
-import { buildDialogueByScene, sceneLocationPart } from '../lib/domain';
+import { buildDialogueByScene, resolveSceneHeadingForLink, sceneLocationPart } from '../lib/domain';
 import { LocalImage } from '../components/LocalImage';
 
 interface Props {
@@ -67,11 +67,6 @@ export const ScreenplayCanvasPage: React.FC<Props> = ({
   const sorted = useMemo(
     () => [...panels].sort((a, b) => a.orderIndex - b.orderIndex),
     [panels]
-  );
-
-  const scenesById = useMemo(
-    () => new Map(elements.filter((e) => e.type === 'SCENE_HEADING').map((e) => [e.id, e])),
-    [elements]
   );
 
   const dialogueByScene = useMemo(() => buildDialogueByScene(elements), [elements]);
@@ -440,7 +435,7 @@ export const ScreenplayCanvasPage: React.FC<Props> = ({
 
   const detailIdx = detailId ? sorted.findIndex((p) => p.id === detailId) : -1;
   const detailPanel = detailIdx >= 0 ? sorted[detailIdx] : null;
-  const detailScene = detailPanel?.linkedSceneId ? scenesById.get(detailPanel.linkedSceneId) : undefined;
+  const detailScene = detailPanel ? resolveSceneHeadingForLink(detailPanel.linkedSceneId, elements) : undefined;
   const detailDialogues = detailScene ? dialogueByScene[detailScene.id] ?? [] : [];
 
   const toggleDone = (panelId: string) => {
@@ -540,7 +535,7 @@ export const ScreenplayCanvasPage: React.FC<Props> = ({
             const pos = positions.get(panel.id) ?? slotPos(idx);
             const isDragging = draggingId === panel.id;
             const isSwapTarget = hoverTargetId === panel.id;
-            const linkedScene = panel.linkedSceneId ? scenesById.get(panel.linkedSceneId) : undefined;
+            const linkedScene = resolveSceneHeadingForLink(panel.linkedSceneId, elements);
             const loc = linkedScene ? (sceneLocationPart(linkedScene.content) || linkedScene.content || `Scene ${linkedScene.sceneNumber ?? ''}`) : 'No scene';
 
             return (

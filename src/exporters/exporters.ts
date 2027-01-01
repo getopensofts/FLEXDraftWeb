@@ -21,6 +21,7 @@ import {
   findCharacterMatches,
   formatRuntime,
   formatTimestamp,
+  resolveSceneHeadingForLink,
   safeFileBase,
   titleCaseCharacter,
 } from '../lib/domain';
@@ -218,7 +219,6 @@ export async function exportStoryboardPdf(
   const cellW = (pageW - margin * 2 - gutter) / cols;
   const gridTop = margin + 46;
   const cellH = (pageH - gridTop - margin - 20 - gutter * 2) / rows;
-  const headings = new Map(elements.filter((e) => e.type === 'SCENE_HEADING').map((e) => [e.id, e.content]));
   const sorted = [...panels].sort((a, b) => a.orderIndex - b.orderIndex);
   const totalPages = Math.max(1, Math.ceil(sorted.length / perPage));
 
@@ -265,7 +265,7 @@ export async function exportStoryboardPdf(
       doc.setTextColor(14, 126, 140);
       doc.text(`#${idx + 1}  ${shotTypeLabel(item.shotType).toUpperCase()} · ${item.cameraMovement.toUpperCase()} · ${item.durationSec}s`, x + 6, y + imgH + 18, { maxWidth: cellW - 12 });
       doc.setTextColor(45, 122, 79);
-      doc.text((item.linkedSceneId && headings.get(item.linkedSceneId)) || 'Unlinked panel', x + 6, y + imgH + 30, { maxWidth: cellW - 12 });
+      doc.text(resolveSceneHeadingForLink(item.linkedSceneId, elements)?.content?.trim() || 'Unlinked panel', x + 6, y + imgH + 30, { maxWidth: cellW - 12 });
       doc.setFont('courier', 'normal');
       doc.setTextColor(74, 85, 96);
       doc.text(item.description || 'No description', x + 6, y + imgH + 44, { maxWidth: cellW - 12 });
@@ -614,6 +614,7 @@ export async function importFullBackupZip(file: File): Promise<WorkspaceSnapshot
       projectId: newPid,
       linkedSceneId: p.linkedSceneId ? elMap.get(p.linkedSceneId) ?? null : null,
       imageRef: p.imageRef ?? null,
+      sceneData: typeof p.sceneData === 'string' ? p.sceneData : null,
     }));
     const tags: ScriptTag[] = (data.tags ?? []).map((t: ScriptTag) => ({
       ...t,
@@ -633,7 +634,10 @@ export async function importFullBackupZip(file: File): Promise<WorkspaceSnapshot
   return {
     projects: data.projects ?? [],
     elements: data.elements ?? [],
-    panels: data.panels ?? [],
+    panels: (data.panels ?? []).map((p: StoryboardPanel) => ({
+      ...p,
+      sceneData: typeof p.sceneData === 'string' ? p.sceneData : null,
+    })),
     entities: data.entities ?? [],
     tags: data.tags ?? [],
   };

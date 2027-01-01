@@ -31,6 +31,7 @@ interface SyncPayload {
     isCompleted: boolean;
     canvasX?: number | null;
     canvasY?: number | null;
+    sceneData?: string | null;
   }>;
   entities: Array<{
     id: string;
@@ -128,8 +129,8 @@ export const onRequestPut = async ({
       env.DB
         .prepare(
           `INSERT INTO storyboard_panels
-             (id, user_id, project_id, linked_scene_id, order_index, shot_type, camera_movement, image_ref, description, duration_sec, is_completed, canvas_x, canvas_y)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             (id, user_id, project_id, linked_scene_id, order_index, shot_type, camera_movement, image_ref, description, duration_sec, is_completed, canvas_x, canvas_y, scene_data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           p.id,
@@ -144,7 +145,8 @@ export const onRequestPut = async ({
           Math.max(1, Number(p.durationSec) || 3),
           p.isCompleted ? 1 : 0,
           typeof p.canvasX === 'number' && Number.isFinite(p.canvasX) ? p.canvasX : null,
-          typeof p.canvasY === 'number' && Number.isFinite(p.canvasY) ? p.canvasY : null
+          typeof p.canvasY === 'number' && Number.isFinite(p.canvasY) ? p.canvasY : null,
+          typeof p.sceneData === 'string' && p.sceneData.length > 0 ? p.sceneData : null
         )
     );
   }

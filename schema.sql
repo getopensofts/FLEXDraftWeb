@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS storyboard_panels (
   is_completed INTEGER NOT NULL DEFAULT 0,
   canvas_x REAL,
   canvas_y REAL,
+  -- Editable Storyboard Builder frame elements (JSON text, no image bytes)
+  scene_data TEXT,
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
