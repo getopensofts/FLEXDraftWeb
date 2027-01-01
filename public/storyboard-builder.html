@@ -63,31 +63,64 @@ input[type=range].wheel:disabled{opacity:.45}
 main{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 input{-webkit-user-select:text;user-select:text}
 button{touch-action:manipulation}
-#undo::before,#redo::before,#delb::before,#mAdd::before,#mEdit::before,#draw::before,#prev::before,#next::before,#copy::before,#clear::before,#tools button::before{margin-right:3px;font-size:11px}
-#undo::before{content:"\21B6"}#redo::before{content:"\21B7"}#delb::before{content:"\1F5D1"}
-#mAdd::before{content:"\FF0B"}#mEdit::before{content:"\270E"}#draw::before{content:"\270F\FE0F"}#draw[aria-pressed=true]::before{content:"\2714"}
-#prev::before{content:"\25C0\FE0E"}#next::before{content:"\25B6\FE0E"}#copy::before{content:"\29C9"}#clear::before{content:"\2715"}
-[data-a=flip]::before{content:"\21C6"}[data-a=fv]::before{content:"\21C5"}[data-a=front]::before{content:"\2912"}[data-a=back]::before{content:"\2913"}
+.sq-btn{width:32px;height:32px;min-width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;flex:0 0 32px}
+.sq-btn svg,.ico-btn svg{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.ico-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+#sceneBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;margin-bottom:5px}
+#sceneInfo{min-width:0;flex:1}
+#sceneHeading{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);line-height:1.2}
+#sceneMeta{font-size:10.5px;color:var(--acc);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;margin-top:1px}
+.act-row{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px}
+.act-grp{display:flex;align-items:center;gap:4px}
+#num{font-size:12px;font-weight:700;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+.note-row{display:flex;align-items:center;gap:4px;margin:4px 0}
+.note-row input{flex:1;min-width:0;margin:0;height:32px}
 #cfrom,#cto{background:#1d7a43;border-color:#1d7a43;color:#fff}
 #save{background:#1d7a43;border-color:#1d7a43;color:#fff}
-button:disabled{opacity:.45}
+#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+#tools .sq-btn{width:100%;height:32px}
+button:disabled{opacity:.42}
 </style></head><body><main>
-<header><h1>Storyboard builder</h1><select id="ratio" aria-label="Aspect ratio"><option value="640 360">16:9</option><option value="640 268">2.39:1</option><option value="480 360">4:3</option><option value="360 640">9:16</option></select></header>
-<div class="nav" id="appActions"><button id="close">Close</button><button id="save">Save</button></div>
-<div class="nav"><button id="prev">Previous</button><b id="num"></b><button id="next">Next</button></div>
-<div class="nav"><button id="undo">Undo</button><button id="delb" data-a="del">Delete</button><button id="redo">Redo</button></div>
+<div id="sceneBar">
+<div id="sceneInfo"><div id="sceneHeading">Storyboard frame</div><div id="sceneMeta">MEDIUM · Static</div></div>
+<select id="ratio" aria-label="Aspect ratio"><option value="640 360">16:9</option><option value="640 268">2.39:1</option><option value="480 360">4:3</option><option value="360 640">9:16</option></select>
+</div>
+<div class="act-row">
+<div class="act-grp">
+<button id="close" class="sq-btn" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+<button id="save" class="sq-btn" type="button" title="Save" aria-label="Save"><svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg></button>
+</div>
+<div class="act-grp">
+<button id="prev" class="sq-btn" type="button" title="Previous frame" aria-label="Previous frame"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+<span id="num">1/1</span>
+<button id="next" class="sq-btn" type="button" title="Next frame" aria-label="Next frame"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+</div>
+<div class="act-grp">
+<button id="undo" class="sq-btn" type="button" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
+<button id="redo" class="sq-btn" type="button" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
+<button id="delb" class="sq-btn" data-a="del" type="button" title="Delete selected" aria-label="Delete selected"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>
+</div>
+</div>
 <div id="stageWrap"><svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Storyboard frame"></svg></div>
+<div class="note-row">
 <input id="note" placeholder="Shot note, e.g. MEDIUM - TEACHER" aria-label="Shot note">
-<div class="nav"><button id="cfrom">Copy prev</button><button id="cto">Copy next</button><button id="clear">Clear</button></div>
-<div class="seg"><button id="mAdd" aria-pressed="true">Add</button><button id="mEdit" aria-pressed="false">Edit</button><button id="draw" aria-pressed="false">Draw</button></div>
+<button id="cfrom" class="sq-btn" type="button" title="Copy from previous" aria-label="Copy from previous"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/><path d="M14 14l-3 0m0 0l2-2m-2 2l2 2"/></svg></button>
+<button id="cto" class="sq-btn" type="button" title="Copy to next" aria-label="Copy to next"><svg viewBox="0 0 24 24"><rect x="4" y="9" width="11" height="11" rx="2"/><path d="M9 5V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1"/><path d="M8 14h3m0 0l-2-2m2 2l-2 2"/></svg></button>
+<button id="clear" class="sq-btn" type="button" title="Clear frame" aria-label="Clear frame"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M9.5 11l5 5M14.5 11l-5 5"/></svg></button>
+</div>
+<div class="seg">
+<button id="mAdd" class="ico-btn" type="button" aria-pressed="true" aria-label="Add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
+<button id="mEdit" class="ico-btn" type="button" aria-pressed="false" aria-label="Edit"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Edit</span></button>
+<button id="draw" class="ico-btn" type="button" aria-pressed="false" aria-label="Draw"><svg viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg><span id="drawLabel">Draw</span></button>
+</div>
 <section id="add"><div class="r" id="tabs"></div><div class="r" id="lib"></div></section>
 <section id="edit" hidden>
 <div id="bar" aria-label="Objects in frame"></div>
 <input id="name" placeholder="Name of selected item" aria-label="Name of selected item">
 <div id="toolTabs" role="tablist" aria-label="Transform tools">
-<button type="button" data-panel="resize" aria-pressed="false">Resize</button>
-<button type="button" data-panel="nudge" aria-pressed="false">Nudge</button>
-<button type="button" data-panel="rotate" aria-pressed="false">Rotate</button>
+<button type="button" class="ico-btn" data-panel="resize" aria-pressed="false" aria-label="Resize"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Resize</span></button>
+<button type="button" class="ico-btn" data-panel="nudge" aria-pressed="false" aria-label="Nudge"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3m3-3l3 3M12 22l-3-3m3 3l3-3M2 12l3-3m-3 3l3 3M22 12l-3-3m3 3l-3 3"/></svg><span>Nudge</span></button>
+<button type="button" class="ico-btn" data-panel="rotate" aria-pressed="false" aria-label="Rotate"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span>Rotate</span></button>
 </div>
 <div id="p-resize" class="wheel-box" hidden>
 <div class="wheel-row"><div class="wheel-head"><label for="wS">Size</label><span id="vS">100%</span></div><input id="wS" class="wheel" type="range" min="0.15" max="6" step="0.02" value="1"></div>
@@ -99,7 +132,12 @@ button:disabled{opacity:.45}
 <div id="p-rotate" class="wheel-box" hidden>
 <div class="wheel-row"><div class="wheel-head"><label for="wR">Rotation</label><span id="vR">0°</span></div><input id="wR" class="wheel" type="range" min="-180" max="180" step="1" value="0"></div>
 </div>
-<div id="tools"><button data-a="flip">Flip H</button><button data-a="fv">Flip V</button><button data-a="front">To front</button><button data-a="back">To back</button></div>
+<div id="tools">
+<button data-a="flip" class="sq-btn" type="button" title="Flip horizontal" aria-label="Flip horizontal"><svg viewBox="0 0 24 24"><path d="M12 3v18M8 7l-5 5 5 5V7zM16 7l5 5-5 5V7z"/></svg></button>
+<button data-a="fv" class="sq-btn" type="button" title="Flip vertical" aria-label="Flip vertical"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z"/></svg></button>
+<button data-a="front" class="sq-btn" type="button" title="Bring to front" aria-label="Bring to front"><svg viewBox="0 0 24 24"><path d="M5 4h14M12 20V8m0 0l-5 5m5-5l5 5"/></svg></button>
+<button data-a="back" class="sq-btn" type="button" title="Send to back" aria-label="Send to back"><svg viewBox="0 0 24 24"><path d="M5 20h14M12 4v12m0 0l-5-5m5 5l5-5"/></svg></button>
+</div>
 </section>
 </main><script>
 const H='<circle cx="0" cy="-38" r="11"/>';
@@ -146,7 +184,10 @@ const sw=$('#stageWrap');if(sw){sw.style.setProperty('--ratio-pct',((h/w)*100)+'
 st.innerHTML=items.map((o,i)=>'<g data-i="'+i+'" class="'+(i===sel?'sel':'')+'" transform="translate('+o.x+' '+o.y+') rotate('+(o.r||0)+') scale('+o.s*(o.f||1)+' '+o.s*(o.v||1)+')">'+get(o).replace(/\/>/g,' vector-effect="non-scaling-stroke"/>')+'<rect x="'+-(o.w||80)/2+'" y="'+-(o.h||90)/2+'" width="'+(o.w||80)+'" height="'+(o.h||90)+'" fill="transparent" stroke="none"/></g>').join('')+items.map(o=>o.label?'<text x="'+o.x+'" y="'+Math.max(18,o.y-58*o.s)+'">'+esc(o.label)+'</text>':'').join('');
 if(pen&&(strokes.length||line))preview();
 $('#bar').innerHTML=items.map((o,i)=>'<button data-i="'+i+'" aria-pressed="'+(i===sel)+'">'+(i+1)+'. '+esc(o.label||o.t||o.n||(o.kind==='stroke'||o.d?'Drawing':'Item'))+'</button>').join('');
-$('#num').textContent='Frame '+(cur+1)+' of '+frames.length;$('#note').value=frames[cur].note||'';
+$('#num').textContent=(cur+1)+'/'+frames.length;$('#note').value=frames[cur].note||'';
+const cf=frames[cur],sh=$('#sceneHeading'),sm=$('#sceneMeta');
+if(sh)sh.textContent=(cf.sceneHeading&&cf.sceneHeading.trim())?cf.sceneHeading.trim():'Panel '+(cur+1);
+if(sm){const stLbl=String(cf.shotType||'MEDIUM').replace(/_/g,' ');const cm=cf.cameraMovement||'Static';sm.textContent=stLbl+(cm?' · '+cm:'')}
 $('#name').value=items[sel]?(items[sel].label||items[sel].t||''):'';$('#name').disabled=!items[sel];
 $('#prev').disabled=cur<=0;$('#next').disabled=cur>=frames.length-1;
 $('#cfrom').disabled=cur<=0;$('#cto').disabled=cur>=frames.length-1||busy;
@@ -184,7 +225,7 @@ bindWheel('#wX',(o,v)=>{o.x=v});
 bindWheel('#wY',(o,v)=>{o.y=v});
 bindWheel('#wS',(o,v)=>{o.s=v});
 bindWheel('#wR',(o,v)=>{o.r=v});
-$('#tools').onclick=e=>{const a=e.target.dataset.a,o=items[sel];if(!a||!o)return;
+$('#tools').onclick=e=>{const b=e.target.closest('button[data-a]');const a=b&&b.dataset.a,o=items[sel];if(!a||!o)return;
 touchVisual();
 if(a==='flip')o.f=-(o.f||1);if(a==='fv')o.v=-(o.v||1);
 if(a==='del'||a==='front'||a==='back'){items.splice(sel,1);sel=null;if(a==='front')sel=items.push(o)-1;if(a==='back'){items.unshift(o);sel=0}}draw()};
@@ -284,12 +325,40 @@ cur=next;
 }
 return cur.map(v=>[Math.round(v[0]),Math.round(v[1])]);
 };
+const rdp=(pts,eps)=>{
+if(pts.length<3)return pts;
+let maxD=0,idx=0;const a=pts[0],b=pts[pts.length-1];
+for(let i=1;i<pts.length-1;i++){const d=sPerp(pts[i],a,b);if(d>maxD){maxD=d;idx=i}}
+if(maxD>eps){const l=rdp(pts.slice(0,idx+1),eps),r=rdp(pts.slice(idx),eps);return l.slice(0,-1).concat(r)}
+return[a,b];
+};
+const quadPath=(pts,ox,oy,closed)=>{
+const n=pts.length;if(!n)return'';
+if(n===1)return'M'+Math.round(pts[0][0]-ox)+' '+Math.round(pts[0][1]-oy)+'h.1';
+if(n===2)return'M'+Math.round(pts[0][0]-ox)+' '+Math.round(pts[0][1]-oy)+'L'+Math.round(pts[1][0]-ox)+' '+Math.round(pts[1][1]-oy)+(closed?'Z':'');
+if(closed){
+const m0x=(pts[n-1][0]+pts[0][0])/2-ox,m0y=(pts[n-1][1]+pts[0][1])/2-oy;
+let d='M'+m0x.toFixed(1)+' '+m0y.toFixed(1);
+for(let i=0;i<n;i++){
+const p0=pts[i],p1=pts[(i+1)%n];
+d+='Q'+(p0[0]-ox).toFixed(1)+' '+(p0[1]-oy).toFixed(1)+' '+((p0[0]+p1[0])/2-ox).toFixed(1)+' '+((p0[1]+p1[1])/2-oy).toFixed(1);
+}
+return d+'Z';
+}
+let d='M'+(pts[0][0]-ox).toFixed(1)+' '+(pts[0][1]-oy).toFixed(1);
+for(let i=1;i<n-1;i++){
+const mx=(pts[i][0]+pts[i+1][0])/2-ox,my=(pts[i][1]+pts[i+1][1])/2-oy;
+d+='Q'+(pts[i][0]-ox).toFixed(1)+' '+(pts[i][1]-oy).toFixed(1)+' '+mx.toFixed(1)+' '+my.toFixed(1);
+}
+return d+'L'+(pts[n-1][0]-ox).toFixed(1)+' '+(pts[n-1][1]-oy).toFixed(1);
+};
 const strokeNodes=list=>{
 const out=[];
 list.forEach(s=>{
 if(s.kind==='line'){out.push(s.pts[0],s.pts[1])}
-else if(s.kind==='box'){out.push([s.x1,s.y1],[s.x2,s.y1],[s.x2,s.y2],[s.x1,s.y2])}
-else if(s.kind==='free'&&s.pts.length){out.push(s.pts[0],s.pts[s.pts.length-1])}
+else if(s.kind==='box'||s.kind==='rrect'){out.push([s.x1,s.y1],[s.x2,s.y1],[s.x2,s.y2],[s.x1,s.y2])}
+else if(s.kind==='poly'){s.pts.forEach(p=>out.push(p))}
+else if(s.kind==='curve'&&!s.closed&&s.pts.length){out.push(s.pts[0],s.pts[s.pts.length-1])}
 });
 return out;
 };
@@ -300,38 +369,69 @@ return best?[best[0],best[1]]:[Math.round(p[0]),Math.round(p[1])];
 };
 const analyzeStroke=(raw,existing)=>{
 if(!raw||!raw.length)return null;
-if(raw.length===1)return{kind:'free',pts:[[Math.round(raw[0][0]),Math.round(raw[0][1])]]};
+if(raw.length===1)return{kind:'curve',closed:false,pts:[[Math.round(raw[0][0]),Math.round(raw[0][1])]]};
 const xs=raw.map(q=>q[0]),ys=raw.map(q=>q[1]);
 const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
 const bw=maxX-minX,bh=maxY-minY,diag=Math.hypot(bw,bh);
 const start=raw[0],end=raw[raw.length-1],seDist=sdist(start,end);
-const isClosed=raw.length>=8&&bw>=18&&bh>=18&&seDist<=Math.max(28,diag*0.32);
+const isClosed=raw.length>=8&&bw>=16&&bh>=16&&seDist<=Math.max(28,diag*0.32);
 if(isClosed){
-const aspect=Math.min(bw,bh)/Math.max(bw,bh);
-if(aspect>=0.62){
 const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+const rx=bw/2,ry=bh/2,aspect=Math.min(bw,bh)/Math.max(bw,bh);
+const bins=new Set(raw.map(q=>Math.floor((Math.atan2(q[1]-cy,q[0]-cx)+Math.PI)/(Math.PI/6))));
+// 1. Circle
+if(aspect>=0.72&&bins.size>=9){
 const radii=raw.map(q=>Math.hypot(q[0]-cx,q[1]-cy));
 const r=radii.reduce((a,b)=>a+b,0)/radii.length;
-const variance=radii.reduce((a,b)=>a+(b-r)*(b-r),0)/radii.length;
-const std=Math.sqrt(variance);
-const bins=new Set(raw.map(q=>Math.floor((Math.atan2(q[1]-cy,q[0]-cx)+Math.PI)/(Math.PI/6))));
-if(r>=9&&std/r<=0.22&&bins.size>=9){
-return{kind:'circle',cx:Math.round(cx),cy:Math.round(cy),r:Math.round(r)};
+const std=Math.sqrt(radii.reduce((a,b)=>a+(b-r)*(b-r),0)/radii.length);
+if(r>=9&&std/r<=0.2){return{kind:'circle',cx:Math.round(cx),cy:Math.round(cy),r:Math.round(r)}}
 }
+// 2. Ellipse / Oval
+if(rx>=10&&ry>=10&&bins.size>=9){
+const errs=raw.map(q=>Math.abs(Math.hypot((q[0]-cx)/rx,(q[1]-cy)/ry)-1));
+const avgErr=errs.reduce((a,b)=>a+b,0)/errs.length;
+if(avgErr<=0.14){return{kind:'ellipse',cx:Math.round(cx),cy:Math.round(cy),rx:Math.round(rx),ry:Math.round(ry)}}
 }
+// 3. Rectangle or Rounded Rectangle (semi-curvy box)
 let sumD=0,maxD=0,hitL=0,hitR=0,hitT=0,hitB=0;
-const tol=Math.max(9,Math.min(bw,bh)*0.15);
+const tol=Math.max(9,Math.min(bw,bh)*0.16);
+const corners=[[minX,minY],[maxX,minY],[maxX,maxY],[minX,maxY]];
+const cornerMin=[Infinity,Infinity,Infinity,Infinity];
 raw.forEach(q=>{
 const dL=Math.abs(q[0]-minX),dR=Math.abs(q[0]-maxX),dT=Math.abs(q[1]-minY),dB=Math.abs(q[1]-maxY);
 const dm=Math.min(dL,dR,dT,dB);
 sumD+=dm;if(dm>maxD)maxD=dm;
 if(dL<=tol)hitL=1;if(dR<=tol)hitR=1;if(dT<=tol)hitT=1;if(dB<=tol)hitB=1;
+corners.forEach((c,ci)=>{const cd=sdist(q,c);if(cd<cornerMin[ci])cornerMin[ci]=cd});
 });
 const avgD=sumD/raw.length;
-if(bw>=20&&bh>=20&&hitL&&hitR&&hitT&&hitB&&avgD<=Math.max(9,Math.min(bw,bh)*0.14)&&maxD<=Math.max(18,Math.min(bw,bh)*0.28)){
+if(bw>=20&&bh>=20&&hitL&&hitR&&hitT&&hitB&&avgD<=Math.max(9,Math.min(bw,bh)*0.14)&&maxD<=Math.max(24,Math.min(bw,bh)*0.34)){
+const avgCorner=cornerMin.reduce((a,b)=>a+b,0)/4;
+if(avgCorner>=Math.max(8,Math.min(bw,bh)*0.11)){
+const cr=Math.round(Math.min(Math.min(bw,bh)*0.42,avgCorner*1.65));
+return{kind:'rrect',x1:Math.round(minX),y1:Math.round(minY),x2:Math.round(maxX),y2:Math.round(maxY),r:cr};
+}
 return{kind:'box',x1:Math.round(minX),y1:Math.round(minY),x2:Math.round(maxX),y2:Math.round(maxY)};
 }
+// 4. Closed Polygon (Triangle, Diamond, Pentagon, Hexagon)
+const smClosed=smoothPts(raw,0.6);
+const simp=rdp(smClosed.slice(0,-1).concat([smClosed[0]]),Math.max(9,diag*0.065));
+const verts=simp.slice(0,-1);
+if(verts.length>=3&&verts.length<=6){
+let edgeSum=0;
+raw.forEach(q=>{
+let best=Infinity;
+for(let i=0;i<verts.length;i++){const d=sPerp(q,verts[i],verts[(i+1)%verts.length]);if(d<best)best=d}
+edgeSum+=best;
+});
+if(edgeSum/raw.length<=Math.max(8,diag*0.045)){
+return{kind:'poly',pts:verts.map(v=>snapNode(v,existing,16))};
 }
+}
+// 5. Smooth closed organic / semi-curvy shape
+return{kind:'curve',closed:true,pts:rdp(smClosed.slice(0,-1),Math.max(3.5,diag*0.015)).map(v=>[Math.round(v[0]),Math.round(v[1])])};
+}
+// 6. Open straight line
 if(seDist>=18){
 let maxP=0;
 for(let i=1;i<raw.length-1;i++){const d=sPerp(raw[i],start,end);if(d>maxP)maxP=d}
@@ -339,38 +439,48 @@ if(maxP<=Math.max(8,seDist*0.085)){
 return{kind:'line',pts:[snapNode(start,existing,18),snapNode(end,existing,18)]};
 }
 }
+// 7. Smooth open Bezier curve / arc / wave (60% smoothing + light simplification)
 const sm=smoothPts(raw,0.6);
-sm[0]=snapNode(sm[0],existing,18);
-const lastI=sm.length-1;
-if(sdist(sm[0],sm[lastI])<=18&&sm.length>=5){sm[lastI]=[sm[0][0],sm[0][1]]}
-else{sm[lastI]=snapNode(sm[lastI],existing,18)}
-return{kind:'free',pts:sm};
+const kept=rdp(sm,Math.max(3,diag*0.015)).map(v=>[Math.round(v[0]),Math.round(v[1])]);
+if(kept.length>=2){
+kept[0]=snapNode(kept[0],existing,18);
+const li=kept.length-1;
+if(sdist(kept[0],kept[li])<=18&&kept.length>=4){return{kind:'curve',closed:true,pts:kept.slice(0,-1)}}
+kept[li]=snapNode(kept[li],existing,18);
+}
+return{kind:'curve',closed:false,pts:kept};
 };
 const strokeToD=(s,ox,oy)=>{
 if(s.kind==='circle')return'M'+(s.cx-ox-s.r)+' '+(s.cy-oy)+'a'+s.r+' '+s.r+' 0 1 0 '+(s.r*2)+' 0a'+s.r+' '+s.r+' 0 1 0 '+(-s.r*2)+' 0Z';
+if(s.kind==='ellipse')return'M'+(s.cx-ox-s.rx)+' '+(s.cy-oy)+'a'+s.rx+' '+s.ry+' 0 1 0 '+(s.rx*2)+' 0a'+s.rx+' '+s.ry+' 0 1 0 '+(-s.rx*2)+' 0Z';
 if(s.kind==='box')return'M'+(s.x1-ox)+' '+(s.y1-oy)+'H'+(s.x2-ox)+'V'+(s.y2-oy)+'H'+(s.x1-ox)+'Z';
+if(s.kind==='rrect'){
+const x1=s.x1-ox,y1=s.y1-oy,x2=s.x2-ox,y2=s.y2-oy,r=s.r;
+return'M'+(x1+r)+' '+y1+'H'+(x2-r)+'Q'+x2+' '+y1+' '+x2+' '+(y1+r)+'V'+(y2-r)+'Q'+x2+' '+y2+' '+(x2-r)+' '+y2+'H'+(x1+r)+'Q'+x1+' '+y2+' '+x1+' '+(y2-r)+'V'+(y1+r)+'Q'+x1+' '+y1+' '+(x1+r)+' '+y1+'Z';
+}
+if(s.kind==='poly')return'M'+s.pts.map(v=>Math.round(v[0]-ox)+' '+Math.round(v[1]-oy)).join('L')+'Z';
 if(s.kind==='line')return'M'+(s.pts[0][0]-ox)+' '+(s.pts[0][1]-oy)+'L'+(s.pts[1][0]-ox)+' '+(s.pts[1][1]-oy);
-const pts=s.pts;
-if(!pts.length)return'';
-return'M'+pts.map(v=>Math.round(v[0]-ox)+' '+Math.round(v[1]-oy)).join('L')+(pts.length<2?'h.1':'');
+return quadPath(s.pts,ox,oy,!!s.closed);
 };
 const strokeBounds=s=>{
 if(s.kind==='circle')return[s.cx-s.r,s.cy-s.r,s.cx+s.r,s.cy+s.r];
-if(s.kind==='box')return[s.x1,s.y1,s.x2,s.y2];
+if(s.kind==='ellipse')return[s.cx-s.rx,s.cy-s.ry,s.cx+s.rx,s.cy+s.ry];
+if(s.kind==='box'||s.kind==='rrect')return[s.x1,s.y1,s.x2,s.y2];
 const X=s.pts.map(q=>q[0]),Y=s.pts.map(q=>q[1]);
 return[Math.min(...X),Math.min(...Y),Math.max(...X),Math.max(...Y)];
 };
+const setDrawLabel=on=>{const dl=$('#drawLabel');if(dl)dl.textContent=on?'Done':'Draw';$('#draw').setAttribute('aria-pressed',on)};
 const preview=()=>{
 let g=$('#ink');if(!g){g=document.createElementNS(SVGNS,'g');g.setAttribute('id','ink');st.appendChild(g)}
 let d=strokes.map(s=>strokeToD(s,0,0)).join('');
-if(line&&line.length){const live=smoothPts(line,0.6);d+='M'+live.map(v=>v[0]+' '+v[1]).join('L')+(live.length<2?'h.1':'')}
+if(line&&line.length){d+=quadPath(smoothPts(line,0.6),0,0,false)}
 g.textContent='';
 if(d){const q=document.createElementNS(SVGNS,'path');q.setAttribute('d',d);q.setAttribute('vector-effect','non-scaling-stroke');g.appendChild(q)}
 };
 function finish(){
 if(!pen)return;
 if(line&&line.length){const s=analyzeStroke(line,strokes);if(s)strokes.push(s);line=null}
-pen=false;$('#draw').setAttribute('aria-pressed',false);$('#draw').textContent='Draw';
+pen=false;setDrawLabel(false);
 $('#stage').classList.remove('pen');$('#stageWrap').classList.remove('pen');
 if(strokes.length){
 let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
@@ -382,7 +492,7 @@ sel=items.push({c:'Drawing',n:'Drawing',d,x,y,s:1,f:1,v:1,r:0,w:Math.max(30,maxX
 }
 strokes=[];draw();
 }
-$('#draw').onclick=()=>{if(pen)return finish();pen=true;sel=null;strokes=[];line=null;draw();$('#stage').classList.add('pen');$('#stageWrap').classList.add('pen');$('#draw').setAttribute('aria-pressed',true);$('#draw').textContent='Done drawing'};
+$('#draw').onclick=()=>{if(pen)return finish();pen=true;sel=null;strokes=[];line=null;draw();$('#stage').classList.add('pen');$('#stageWrap').classList.add('pen');setDrawLabel(true)};
 const down=st.onpointerdown,move=st.onpointermove,up=st.onpointerup,at=e=>{const q=pt(e);return[Math.round(q.x),Math.round(q.y)]};
 st.onpointerdown=e=>{if(!pen)return down(e);e.preventDefault();try{st.setPointerCapture(e.pointerId)}catch(err){}line=[at(e)];preview()};
 st.onpointermove=e=>{if(!pen)return move(e);if(line){e.preventDefault();const p0=at(e),lp=line[line.length-1];if(!lp||sdist(p0,lp)>=2){line.push(p0);preview()}}};
@@ -913,20 +1023,22 @@ async function saveCurrent(){
   if(busy)return;
   const f=currentFrame();if(!f)return;
   busy=true;
-  const btn=$('#save');const label=btn.textContent;
-  btn.disabled=true;btn.textContent='Saving…';
+  const btn=$('#save');const origHtml=btn.innerHTML;
+  btn.disabled=true;btn.title='Saving…';
   try{
     if(pen)finish();
     const update=await makeUpdate(f);
     send({type:'save',updates:[update],close:true});
     f.saved=true;f.auto=false;
-    btn.textContent='Saved';
+    btn.title='Saved';
+    btn.innerHTML='<svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>';
   }catch(e){
     alert('Could not save: '+(e&&e.message||e));
-    btn.textContent=label;
+    btn.title='Save';
+    btn.innerHTML=origHtml;
   }
   busy=false;btn.disabled=false;
-  if(btn.textContent==='Saved')setTimeout(()=>{if(btn.textContent==='Saved')btn.textContent=label},900);
+  if(btn.title==='Saved')setTimeout(()=>{if(btn.title==='Saved'){btn.title='Save';btn.innerHTML=origHtml}},900);
   draw();
 }
 $('#save').onclick=saveCurrent;
