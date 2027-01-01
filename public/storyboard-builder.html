@@ -13,8 +13,9 @@ h1{font-size:20px;margin:0 0 10px}
 .r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:600}
-#stage{display:block;width:100%;max-height:60vh;touch-action:none;background:var(--card);border:2px solid var(--ink)}
+#stage{display:block;box-sizing:border-box;width:100%;height:auto;min-height:120px;aspect-ratio:16/9;max-height:60vh;margin:0 auto;touch-action:none;background:var(--card);border:2px solid var(--ink)}
 svg g{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ink{pointer-events:none}
 #stage .sel{stroke:var(--acc)}
 #num{align-self:center}input{box-sizing:border-box;width:100%;margin:4px 0;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
 #pad{display:grid;grid-template-columns:repeat(3,48px);gap:4px;justify-content:center;margin:8px 0}#stage text{fill:var(--ink);font:16px system-ui;text-anchor:middle;stroke:none}
@@ -61,7 +62,7 @@ button:disabled{opacity:.45}
 <div class="nav" id="appActions"><button id="close">Close</button><button id="save">Save</button></div>
 <div class="nav"><button id="prev">Previous</button><b id="num"></b><button id="next">Next</button></div>
 <div class="nav"><button id="undo">Undo</button><button id="delb" data-a="del">Delete</button><button id="redo">Redo</button></div>
-<svg id="stage" role="img" aria-label="Storyboard frame"></svg>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Storyboard frame"></svg>
 <input id="note" placeholder="Shot note, e.g. MEDIUM - TEACHER" aria-label="Shot note">
 <div class="nav"><button id="cfrom">Copy from previous</button><button id="cto">Copy to next</button><button id="clear">Clear frame</button></div>
 <div class="seg"><button id="mAdd" aria-pressed="true">Add</button><button id="mEdit" aria-pressed="false">Edit</button><button id="draw" aria-pressed="false">Draw</button></div>
@@ -85,8 +86,10 @@ let cfg=null,busy=false,frames=[{id:'blank',linkedId:null,sceneHeading:'',shotTy
 const size=()=>ratio.split(' ').map(Number);
 function draw(){
 if(!frames.length)return;
-const[w,h]=size();st.setAttribute('viewBox','0 0 '+w+' '+h);$('#ratio').value=ratio;
+const[w,h]=size();st.setAttribute('viewBox','0 0 '+w+' '+h);st.setAttribute('width',w);st.setAttribute('height',h);
+st.style.aspectRatio=w+' / '+h;st.style.maxWidth='calc(60vh * '+(w/h)+')';$('#ratio').value=ratio;
 st.innerHTML=items.map((o,i)=>'<g data-i="'+i+'" class="'+(i===sel?'sel':'')+'" transform="translate('+o.x+' '+o.y+') rotate('+(o.r||0)+') scale('+o.s*(o.f||1)+' '+o.s*(o.v||1)+')">'+get(o).replace(/\/>/g,' vector-effect="non-scaling-stroke"/>')+'<rect x="'+-(o.w||80)/2+'" y="'+-(o.h||90)/2+'" width="'+(o.w||80)+'" height="'+(o.h||90)+'" fill="transparent" stroke="none"/></g>').join('')+items.map(o=>o.label?'<text x="'+o.x+'" y="'+Math.max(18,o.y-58*o.s)+'">'+esc(o.label)+'</text>':'').join('');
+if(pen&&strokes.length)preview();
 $('#bar').innerHTML=items.map((o,i)=>'<button data-i="'+i+'" aria-pressed="'+(i===sel)+'">'+(i+1)+'. '+esc(o.label||o.t||o.n||(o.kind==='stroke'||o.d?'Drawing':'Item'))+'</button>').join('');
 $('#num').textContent='Frame '+(cur+1)+' of '+frames.length;$('#note').value=frames[cur].note||'';
 $('#name').value=items[sel]?(items[sel].label||items[sel].t||''):'';$('#name').disabled=!items[sel];
@@ -195,7 +198,9 @@ return(T[o.c]&&T[o.c][n])||Object.values(T).map(x=>x[n]).find(Boolean)||'';
 }
 let pen=false,strokes=[],line=null;
 const path=a=>a.map(q=>'M'+q.map(v=>v.join(' ')).join('L')+(q.length<2?'h.1':'')).join('');
-const preview=()=>{let g=$('#ink');if(!g){g=document.createElementNS(st.namespaceURI,'g');g.id='ink';st.append(g)}g.innerHTML=p(path(strokes))};
+const SVGNS='http://www.w3.org/2000/svg';
+const preview=()=>{let g=$('#ink');if(!g){g=document.createElementNS(SVGNS,'g');g.setAttribute('id','ink');st.appendChild(g)}
+const d=path(strokes);g.textContent='';if(d){const q=document.createElementNS(SVGNS,'path');q.setAttribute('d',d);q.setAttribute('vector-effect','non-scaling-stroke');g.appendChild(q)}};
 function finish(){if(!pen)return;pen=false;line=null;$('#draw').setAttribute('aria-pressed',false);$('#draw').textContent='Draw';
 $('#stage').classList.remove('pen');
 strokes.forEach(k=>{const X=k.map(q=>q[0]),Y=k.map(q=>q[1]),x=(Math.min(...X)+Math.max(...X))/2,y=(Math.min(...Y)+Math.max(...Y))/2;
@@ -203,8 +208,8 @@ if(k.length)touchVisual();
 sel=items.push({c:'Drawing',n:'Drawing',d:path([k.map(v=>[Math.round(v[0]-x),Math.round(v[1]-y)])]),x,y,s:1,f:1,v:1,r:0,w:Math.max(30,Math.max(...X)-Math.min(...X)),h:Math.max(30,Math.max(...Y)-Math.min(...Y))})-1});strokes=[];draw()}
 $('#draw').onclick=()=>{if(pen)return finish();pen=true;sel=null;draw();$('#stage').classList.add('pen');$('#draw').setAttribute('aria-pressed',true);$('#draw').textContent='Done drawing'};
 const down=st.onpointerdown,move=st.onpointermove,up=st.onpointerup,at=e=>{const q=pt(e);return[Math.round(q.x),Math.round(q.y)]};
-st.onpointerdown=e=>{if(!pen)return down(e);st.setPointerCapture(e.pointerId);line=[at(e)];strokes.push(line);preview()};
-st.onpointermove=e=>{if(!pen)return move(e);if(line){line.push(at(e));preview()}};
+st.onpointerdown=e=>{if(!pen)return down(e);e.preventDefault();try{st.setPointerCapture(e.pointerId)}catch(err){}line=[at(e)];strokes.push(line);preview()};
+st.onpointermove=e=>{if(!pen)return move(e);if(line){e.preventDefault();line.push(at(e));preview()}};
 st.onpointerup=st.onpointercancel=e=>{if(!pen)return up(e);line=null};
 document.querySelector('main').addEventListener('click',e=>{const b=e.target.closest('button,select');if(!pen||!b||b.id==='draw')return;
 if(b.id==='undo'){e.stopPropagation();strokes.pop();preview()}else finish()},true);
@@ -603,6 +608,7 @@ function parseSaved(f){
   return null;
 }
 function open(config){
+  if(typeof config==='string'){try{config=JSON.parse(config)}catch(e){config={}}}
   cfg=config||{};
   const elements=cfg.elements||[];
   ratio=cfg.ratio||'640 360';
