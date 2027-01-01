@@ -13,7 +13,7 @@ h1{font-size:20px;margin:0 0 10px}
 .r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:600}
-#stage{display:block;box-sizing:border-box;width:100%;height:auto;min-height:120px;aspect-ratio:16/9;max-height:60vh;margin:0 auto;touch-action:none;background:var(--card);border:2px solid var(--ink)}
+#stage{display:block;box-sizing:border-box;width:100%;max-height:60vh;touch-action:none;background:var(--card);border:2px solid var(--ink)}
 svg g{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ink{pointer-events:none}
 #stage .sel{stroke:var(--acc)}
@@ -86,8 +86,7 @@ let cfg=null,busy=false,frames=[{id:'blank',linkedId:null,sceneHeading:'',shotTy
 const size=()=>ratio.split(' ').map(Number);
 function draw(){
 if(!frames.length)return;
-const[w,h]=size();st.setAttribute('viewBox','0 0 '+w+' '+h);st.setAttribute('width',w);st.setAttribute('height',h);
-st.style.aspectRatio=w+' / '+h;st.style.maxWidth='calc(60vh * '+(w/h)+')';$('#ratio').value=ratio;
+const[w,h]=size();st.setAttribute('viewBox','0 0 '+w+' '+h);$('#ratio').value=ratio;
 st.innerHTML=items.map((o,i)=>'<g data-i="'+i+'" class="'+(i===sel?'sel':'')+'" transform="translate('+o.x+' '+o.y+') rotate('+(o.r||0)+') scale('+o.s*(o.f||1)+' '+o.s*(o.v||1)+')">'+get(o).replace(/\/>/g,' vector-effect="non-scaling-stroke"/>')+'<rect x="'+-(o.w||80)/2+'" y="'+-(o.h||90)/2+'" width="'+(o.w||80)+'" height="'+(o.h||90)+'" fill="transparent" stroke="none"/></g>').join('')+items.map(o=>o.label?'<text x="'+o.x+'" y="'+Math.max(18,o.y-58*o.s)+'">'+esc(o.label)+'</text>':'').join('');
 if(pen&&strokes.length)preview();
 $('#bar').innerHTML=items.map((o,i)=>'<button data-i="'+i+'" aria-pressed="'+(i===sel)+'">'+(i+1)+'. '+esc(o.label||o.t||o.n||(o.kind==='stroke'||o.d?'Drawing':'Item'))+'</button>').join('');

@@ -52,8 +52,8 @@ const ELEMENT_PADDING: Record<ElementType, { start: number; end: number }> = {
   SHOT: { start: 0, end: 0 },
   ACTION: { start: 0, end: 0 },
   DIALOGUE: { start: 48, end: 48 },
-  PARENTHETICAL: { start: 72, end: 64 },
-  CHARACTER: { start: 96, end: 24 },
+  PARENTHETICAL: { start: 48, end: 48 },
+  CHARACTER: { start: 0, end: 0 },
   TRANSITION: { start: 0, end: 0 },
 };
 
@@ -290,7 +290,12 @@ export const WritePage: React.FC<Props> = ({
           {sorted.map((el, idx) => {
             const isFocused = el.id === focusedId;
             const color = COLOR_VAR[el.type];
-            const align = el.type === 'TRANSITION' ? 'right' : 'left';
+            const align =
+              el.type === 'TRANSITION'
+                ? 'right'
+                : el.type === 'CHARACTER' || el.type === 'DIALOGUE' || el.type === 'PARENTHETICAL'
+                  ? 'center'
+                  : 'left';
             const isDialogue = el.type === 'DIALOGUE';
             const isParen = el.type === 'PARENTHETICAL';
             const padding = ELEMENT_PADDING[el.type];
